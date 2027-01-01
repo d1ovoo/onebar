@@ -1,0 +1,57 @@
+name: New content partner or source
+description: Bring your lessons to students with slow or expensive internet
+title: "Partner: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Learning sites, apps, schools and video makers are all welcome, and it is fine to leave fields open.
+        This issue is **public**, so please leave out private contact details and confidential terms.
+  - type: input
+    id: who
+    attributes:
+      label: Who makes the lessons?
+      description: The organisation or person, with a link.
+    validations:
+      required: true
+  - type: dropdown
+    id: role
+    attributes:
+      label: Your role
+      options:
+        - I make or own these lessons
+        - I represent the organisation that does
+        - I am suggesting someone else's lessons
+    validations:
+      required: true
+  - type: textarea
+    id: lessons
+    attributes:
+      label: What are the lessons?
+      description: Subjects, ages, language, roughly how many, and a link to one or two examples.
+    validations:
+      required: true
+  - type: dropdown
+    id: licence
+    attributes:
+      label: Under which licence are they shared?
+      description: onebar makes a smaller copy and shares it, so the licence or the owner must allow changed copies.
+      options:
+        - Creative Commons that allows changes (CC BY, CC BY-SA, CC BY-NC, CC BY-NC-SA)
+        - CC0 or public domain
+        - Open Government Licence
+        - Another licence (explain below)
+        - No open licence yet, but we would like to talk
+        - I do not know
+    validations:
+      required: true
+  - type: textarea
+    id: access
+    attributes:
+      label: How can we get the videos?
+      description: For example an API, a download page or a folder. Never post keys or passwords here.
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: Credits that must be shown, captions, quizzes, or how you would like to use the small versions yourself.

@@ -1,0 +1,27 @@
+name: Something does not work
+description: A problem with the converter or the student website
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it ourselves?
+      description: The command you ran, or the page you opened and what you tapped. Remove API keys and personal data.
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Computer or phone
+      description: For the website, the phone model, Android or iOS version, and browser. For the converter, the system and the first line of `ffmpeg -version`.
+  - type: textarea
+    id: output
+    attributes:
+      label: Error message
+      render: text

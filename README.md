@@ -1,9 +1,28 @@
 # onebar
 
-School lessons that work on one bar of signal.
+[![CI](https://github.com/d1ovoo/onebar/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/d1ovoo/onebar/actions/workflows/ci.yml)
+[![Code licence: MIT](https://img.shields.io/badge/code%20licence-MIT-14286e)](LICENSE)
 
-Turns lesson videos into much smaller versions for places with slow or expensive internet, and makes a very
-light website from them. See [PLAN.md](PLAN.md) for measurements, decisions and open questions.
+**School lessons that work on one bar of signal.**
+
+Lesson videos are often too big for students whose internet is slow or paid for by the megabyte. onebar makes the
+videos much smaller and puts them on a very light website, where students can also save them and watch
+without internet. It is free, open source and not for profit.
+
+**Six real lessons shrank from 218 MB to 8.6 MB, about 25 times smaller.** Ten minutes of video need about 2.6 MB, or
+6.3 MB on phones that cannot play the newest video format.
+
+[Website and demo](https://d1ovoo.github.io/onebar/) · [Measurements and decisions](PLAN.md) ·
+[Contributing](CONTRIBUTING.md) · [Who owns what](CONTENT-LICENSING.md)
+
+## Partner with us / add your content
+
+Do you run a learning site or app, a school website or an education channel? Your lessons can reach students who
+cannot load them today. It costs nothing, and every lesson page names you, your licence and your original.
+
+**[Tell us about your lessons](https://github.com/d1ovoo/onebar/issues/new?template=partner.yml)**
+
+onebar is an independent project. It is not run or endorsed by Oak National Academy or any other maker of lessons.
 
 ## Needs
 
@@ -68,6 +87,10 @@ How the settings were found: [PLAN.md](PLAN.md), section 8, and [bench/README.md
 it. For students, copy the folder to any web host with `https` that supports partial downloads (range
 requests). Saving lessons inside the browser works only there or on `localhost`.
 
+Saved lessons update themselves when the student is online: the page, captions and quiz, but never the video
+without asking. To withdraw a lesson, build the website without it, so that its page answers 404 or 410. Students
+keep their saved copy, with a note.
+
 ## Packs: lessons without internet
 
 `onebar pack` puts chosen lessons and their pages into `packs/<name>/` and `packs/<name>.zip`:
@@ -98,6 +121,8 @@ python3 export/zim.py packs/plotting-coordinates plotting-coordinates.zim --titl
 ```
 
 Keep `--video both` here: Kiwix for Linux computers cannot play `lesson.mp4` (H.264), and older phones cannot play `small.mp4`.
+
+A pack does not update itself. If a lesson is withdrawn, make the pack again and ask for the old one to be deleted.
 
 ## Comparing formats
 

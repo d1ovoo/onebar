@@ -76,7 +76,7 @@ fn every_link_leads_somewhere_and_pages_stay_small() {
         assert!(!html.contains("<script>alert") && !html.contains("javascript:"), "{html}");
         for attribute in ["href=\"", "src=\""] {
             for rest in html.split(attribute).skip(1) {
-                let link = rest.split('"').next().unwrap();
+                let link = rest.split(['"', '?']).next().unwrap();
                 if link.starts_with("https://") || link.starts_with("data:") {
                     continue;
                 }
@@ -104,6 +104,8 @@ fn lessons_are_in_teaching_order_with_size_and_credit() {
     for part in ["preload=\"none\"", "By &lt;a&gt;", "CC BY 4.0", "https://example.org/lesson", "Hello class", "10 minutes"] {
         assert!(lesson.contains(part), "{part} is missing");
     }
+    // Corrected captions get a new address, because phones keep the old one.
+    assert!(lesson.contains("captions.vtt?"), "{lesson}");
     // The small file comes first, because browsers take the first one they can play.
     assert!(lesson.find("small.mp4") < lesson.find("lesson.mp4"));
 }
@@ -148,6 +150,8 @@ fn a_quiz_costs_nothing_until_it_is_opened() {
     // One button. Neither the questions nor the script that shows them are on the page.
     assert!(with.len() - without.len() < 220, "{}", with.len() - without.len());
     assert!(with.contains("(1 question, "), "{with}");
+    assert!(!with.contains("update.js") && out.join("update.js").is_file());
+    assert!(!with.contains("save.js") && out.join("save.js").is_file());
     assert!(!with.contains("quiz.js") && !with.contains("questions.js"));
     assert!(out.join("quiz.js").is_file() && out.join("media/test/a/q1.webp").is_file());
     let script = fs::read_to_string(out.join("media/test/a/questions.js")).unwrap();

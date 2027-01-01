@@ -24,16 +24,28 @@
   if (id('saved')) savedList();
   practice();
   if (offline) units();
+  if (offline && navigator.onLine && (video || id('review'))) {
+    // Only phones that keep something fetch the script that keeps it up to date.
+    Promise.all([caches.has('quiz'), kept()]).then(function (found) {
+      if (found[0] || found[1].some(function (k) { return /\.html$/.test(k.url); })) script('update.js');
+    }).catch(function () {});
+  }
+
+  function kept() { return caches.open('saved').then(function (c) { return c.keys(); }); }
+  function script(name, failed, loaded) {
+    var s = doc.createElement('script');
+    s.src = root + name;
+    s.onload = loaded;
+    s.onerror = failed;
+    doc.body.appendChild(s);
+  }
 
   // The quiz script costs nothing until somebody opens a quiz or comes back to one.
   function practice() {
     var quiz = id('quiz'), started;
     try { started = localStorage.getItem('onebar-who'); } catch (e) { return; }
     function load() {
-      var s = doc.createElement('script');
-      s.src = root + 'quiz.js';
-      s.onerror = function () { if (quiz) quiz.getElementsByTagName('button')[0].disabled = false; };
-      doc.body.appendChild(s);
+      script('quiz.js', function () { if (quiz) quiz.getElementsByTagName('button')[0].disabled = false; });
     }
     if (quiz) {
       quiz.hidden = false;
@@ -58,9 +70,11 @@
 
   // What this phone has of one lesson.
   function copy(cache, page, src, total) {
+    // Pieces of another version of the video must not be mixed with these.
+    function key(n) { return src + '?piece=' + n + '&of=' + total; }
     function bytes() {
       return cache.keys().then(function (keys) {
-        var n = keys.filter(function (k) { return k.url.indexOf(src + '?piece=') === 0; }).length;
+        var n = keys.filter(function (k) { return k.url.indexOf(src + '?piece=') === 0 && k.url.split('&of=')[1] === '' + total; }).length;
         return Math.min(total, n * PIECE);
       });
     }
@@ -74,7 +88,7 @@
         }));
       });
     }
-    return { cache: cache, page: page, src: src, total: total, bytes: bytes, drop: drop };
+    return { cache: cache, page: page, src: src, total: total, key: key, bytes: bytes, drop: drop };
   }
 
   function lesson() {
@@ -92,6 +106,8 @@
         id('data').textContent = 'Uses ' + mb(size(file)) + ' MB';
         refresh();
       };
+      // Only offered, not loaded: the other file costs the student data.
+      watch(function () { return file !== standard; }, function () { other.open = true; });
     }
 
     var save = id('save'), remove = id('remove'), share = id('share'), state = id('state');
@@ -127,26 +143,37 @@
         remove.hidden = !saved && !done;
         remove.textContent = saved ? 'Remove from this phone' : 'Delete the saved part';
         save.textContent = done ? 'Continue saving' : 'Save to this phone (' + mb(size(file)) + ' MB)';
-        share.textContent = saved && sendsFiles() ? 'Send the video to another phone' : 'Share';
+        if (share) share.textContent = saved && sendsFiles() ? 'Send the video to another phone' : 'Share';
         if (saved) state.textContent = 'Saved. You can watch it without internet.';
         else if (done) state.textContent = mb(done) + ' of ' + mb(size(file)) + ' MB are on this phone.';
       });
     };
-    save.onclick = function () {
+    // Fetches the video of this lesson, and with `all` everything else that it needs.
+    function keep(all, done) {
+      // The student can switch to the other video in the meantime.
+      var of = mine();
       working = true;
       save.disabled = true;
       save.textContent = 'Saving';
       remove.hidden = true;
       saver().then(function (s) {
-        return s.save(mine(), doc, function (done) { state.textContent = mb(done) + ' of ' + mb(size(file)) + ' MB'; });
+        return s[all ? 'save' : 'video'](of, function (have) { state.textContent = mb(have) + ' of ' + mb(of.total) + ' MB'; }, doc);
       }).then(function () {
         working = false;
         refresh();
+        done(true);
       }).catch(function (e) {
         working = false;
         refresh();
-        wait(50).then(function () { state.textContent = problem(e); });
+        wait(50).then(function () { state.textContent = problem(e); done(false); });
       });
+    }
+    save.onclick = function () { keep(true, function () {}); };
+    // For update.js, when the student wants the new version of a saved video.
+    window.onebarUpdate = function (src, bytes, done) {
+      for (var i = 0; i < sources.length; i++) if (sources[i].src === src) file = sources[i];
+      file.setAttribute('data-bytes', bytes);
+      keep(false, done);
     };
     remove.onclick = function () {
       mine().drop(false).then(function () { state.textContent = 'Removed from this phone.'; refresh(); });
@@ -157,11 +184,9 @@
   // Saving needs more script. It is loaded when somebody saves, or has saved before.
   function saver() {
     return saving = saving || new Promise(function (done, fail) {
-      var s = doc.createElement('script');
-      s.src = root + 'save.js';
-      s.onload = function () { done(window.onebarSave({ PIECE: PIECE, copy: copy, choose: choose, size: size, mb: mb, problem: problem, wait: wait })); };
-      s.onerror = function (e) { saving = null; fail(e); };
-      doc.body.appendChild(s);
+      script('save.js', function (e) { saving = null; fail(e); }, function () {
+        done(window.onebarSave({ PIECE: PIECE, copy: copy, choose: choose, size: size, mb: mb, problem: problem, wait: wait }));
+      });
     });
   }
 
@@ -174,8 +199,27 @@
         button.disabled = true;
         ready().then(function () { button.onclick(); }, function (e) { button.disabled = false; box.lastChild.textContent = problem(e); });
       };
-      caches.has('saved').then(function (yes) { if (yes) return ready(); }).catch(function () {});
+      kept().then(function (keys) { if (keys.length) return ready(); }).catch(function () {});
     });
+  }
+
+  // Calls slow() once if the phone dropped over a fifth of the pictures in two checks in a row. A clock that
+  // falls behind is no sign of it: slow internet does that too, and `buffered` is only a guess here.
+  // Without internet there is no other file to offer, except in a copy of the site on an SD card.
+  function watch(wanted, slow) {
+    if (!video.getVideoPlaybackQuality) return;
+    var last, bad = 0, timer = setInterval(function () {
+      if (!wanted()) { clearInterval(timer); return; }
+      var q = video.getVideoPlaybackQuality(), now = null;
+      if (!video.paused && !video.seeking && !doc.hidden && (navigator.onLine !== false || location.protocol === 'file:')) now = { all: q.totalVideoFrames, lost: q.droppedVideoFrames };
+      if (last && now) {
+        var all = now.all - last.all, lost = now.lost - last.lost;
+        bad = all >= 10 && lost > all * 0.2 ? bad + 1 : 0;
+        if (bad === 2) { clearInterval(timer); slow(); }
+      }
+      if (!now) bad = 0;
+      last = now;
+    }, 5000);
   }
 
   function savedList() {

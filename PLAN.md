@@ -4,9 +4,9 @@ Make lesson videos small enough for slow or expensive internet and old phones. A
 lesson once; students only download the small version.
 
 Status: **format decided on real lessons; converter, Oak source, batch runs and website are built and
-tested. No Oak lesson has been converted yet, because that needs the API key.** On 2026-12-28 the owner
-lifted the rule to stop at every checkpoint. Two things still wait for the owner, because they happen in
-their name: requesting the Oak key and putting anything online.
+tested. The first three Oak lessons are converted for the public demo (173 MB -> 7.0 MB with `small.mp4`,
+12.1 MB with `lesson.mp4`).** On 2026-12-28 the owner lifted the rule to stop at every checkpoint. The landing
+page and the demo are published from `landing/`; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## 0. Decision: two ordinary videos per lesson
 
@@ -253,11 +253,15 @@ complexity, B at about 10% less is not. C has almost no complexity, so even a mo
 - Subject -> year -> topic -> lesson. The size is shown next to every lesson before anything is downloaded.
 - Lessons can be saved for use without internet. The file comes in pieces of 256 KB that are kept, so a
   broken connection does not lose what was already paid for.
+- A saved lesson is compared with the website when it is opened, and all of them once a day from the home page.
+  Changed small files have new addresses, and the page that names them is replaced last, in one step. A changed
+  video is recognised by its size in bytes; `ETag`s also change when a host only copies the same file again.
 - Captions and the lesson as text, if the source has them.
 - Attribution, licence, original link and third-party credits on every lesson page; title, maker and licence
   also inside the video files, for when they are passed on.
-- All links are relative and name a file, so the folder should also work from an SD card or USB stick
-  (saving inside the browser does not; not tried on a phone).
+- All links are relative and name a file. `onebar pack` makes a folder for SD cards and USB sticks: captions are
+  inside the pages, because Chrome does not load caption files from disk, and nothing in it needs a server.
+  Android (emulator, version 14) opens the pages without their style and script, so they point to the folder `videos`.
 - Saving needs `https`, which every normal web host provides.
 
 ## 7. Open questions
@@ -268,7 +272,7 @@ complexity, B at about 10% less is not. C has almost no complexity, so even a mo
   jump take there, and which share of students can use it?
 - Real Oak lessons may behave differently from the six measured here.
 - Is 5 fps enough for science practicals? They cannot be recognised by their subject.
-- Year 12, and packaging for Kolibri.
+- Year 12, and packaging for Kolibri. Its importer (Ricecooker 0.8.0, dry run) keeps `lesson.mp4` as it is.
 
 ## 8. Compression (benchmark of 2026-12-28)
 

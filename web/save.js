@@ -4,11 +4,53 @@ window.onebarSave = function (app) {
   var PIECE = app.PIECE, root = document.documentElement.getAttribute('data-root');
 
   // The file is fetched in pieces, and finished pieces are kept. A broken connection costs at most one
-  // piece, not everything that was already paid for. `seen` is the lesson's page. `progress` is called
-  // with the bytes that are here, and stops everything by throwing.
-  function save(copy, seen, progress) {
-    var cache = copy.cache, page = copy.page, src = copy.src, total = copy.total;
-    var quiz = seen.getElementById('quiz');
+  // piece, not everything that was already paid for. `progress` is called with the bytes that are here,
+  // and stops everything by throwing. The pieces stay until `rest` is done too.
+  function video(copy, progress, rest) {
+    var cache = copy.cache, src = copy.src, total = copy.total, count = Math.ceil(total / PIECE);
+    function piece(n, tries) {
+      var from = n * PIECE, to = Math.min(total, from + PIECE) - 1;
+      return cache.match(copy.key(n)).then(function (have) {
+        if (have) return;
+        return fetch(src, { headers: { Range: 'bytes=' + from + '-' + to }, cache: 'no-store' }).then(function (r) {
+          if (r.status !== 206 && r.status !== 200) throw new Error('status ' + r.status);
+          var range = /\/(\d+)$/.exec(r.headers.get('Content-Range'));
+          if (range && +range[1] !== total) throw new Error('changed');
+          return r.blob();
+        }).then(function (b) {
+          // A server without partial downloads sends the whole file each time: take our part.
+          if (b.size === total) b = b.slice(from, to + 1);
+          if (b.size !== to - from + 1) throw new Error('cut off');
+          return cache.put(copy.key(n), new Response(b));
+        });
+      }).catch(function (e) {
+        if (tries > 0 && e.name !== 'QuotaExceededError' && e.message !== 'changed') {
+          return app.wait(2000).then(function () { return piece(n, tries - 1); });
+        }
+        throw e;
+      });
+    }
+
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+    function next(n) {
+      progress(Math.min(total, n * PIECE));
+      return n < count ? piece(n, 3).then(function () { return next(n + 1); }) : null;
+    }
+    return Promise.resolve(0).then(next).then(function () {
+      var all = [];
+      for (var n = 0; n < count; n++) all.push(cache.match(copy.key(n)).then(function (r) { return r.blob(); }));
+      return Promise.all(all);
+    }).then(function (parts) {
+      var whole = new Blob(parts, { type: 'video/mp4' });
+      if (whole.size !== total) throw new Error('incomplete');
+      return cache.put(src, new Response(whole, { headers: { 'Content-Type': 'video/mp4', 'Content-Length': total } }));
+    }).then(rest).then(function () { return copy.drop(true); });
+  }
+
+  // `seen` is the lesson's page. It can be older than the website, and then knows other small files.
+  function versions(html) { return String(html.match(/data-version="\w+|captions\.vtt\?\w+/g)); }
+  function save(copy, progress, seen) {
+    var cache = copy.cache, page = copy.page, quiz = seen.getElementById('quiz');
     function extras() {
       var track = seen.getElementsByTagName('track')[0], all = [root + 'style.css', root + 'app.js'];
       function add(path) { all.push(new URL(path, page).href); }
@@ -21,61 +63,24 @@ window.onebarSave = function (app) {
       }
       return all;
     }
-    function piece(n, tries) {
-      var from = n * PIECE, to = Math.min(total, from + PIECE) - 1, key = src + '?piece=' + n;
-      return cache.match(key).then(function (have) {
-        if (have) return;
-        return fetch(src, { headers: { Range: 'bytes=' + from + '-' + to }, cache: 'no-store' }).then(function (r) {
-          if (r.status !== 206 && r.status !== 200) throw new Error('status ' + r.status);
-          return r.blob();
-        }).then(function (b) {
-          // A server without partial downloads sends the whole file each time: take our part.
-          if (b.size === total) b = b.slice(from, to + 1);
-          if (b.size !== to - from + 1) throw new Error('cut off');
-          return cache.put(key, new Response(b));
+    return video(copy, progress, function () {
+      return fetch(page, { cache: 'no-cache' }).then(function (r) {
+        if (r.status !== 200) throw new Error('status ' + r.status);
+        return r.clone().text().then(function (html) {
+          if (versions(html) !== versions(seen.body.innerHTML)) throw new Error('changed');
+          return cache.addAll(extras());
+        }).then(function () {
+          return cache.put(page, r); // last: a saved page means that everything is there
         });
-      }).catch(function (e) {
-        if (tries > 0 && e.name !== 'QuotaExceededError') {
-          return app.wait(2000).then(function () { return piece(n, tries - 1); });
-        }
-        throw e;
       });
-    }
-
-    var count = Math.ceil(total / PIECE);
-    if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
-    function next(n) {
-      progress(Math.min(total, n * PIECE));
-      return n < count ? piece(n, 3).then(function () { return next(n + 1); }) : null;
-    }
-    return Promise.resolve(0).then(next).then(function () {
-      var all = [];
-      for (var n = 0; n < count; n++) all.push(cache.match(src + '?piece=' + n).then(function (r) { return r.blob(); }));
-      return Promise.all(all);
-    }).then(function (parts) {
-      var whole = new Blob(parts, { type: 'video/mp4' });
-      if (whole.size !== total) throw new Error('incomplete');
-      return cache.put(src, new Response(whole, { headers: { 'Content-Type': 'video/mp4', 'Content-Length': total } }));
-    }).then(function () {
-      return fetch(page);
-    }).then(function (r) {
-      if (r.status !== 200) throw new Error('status ' + r.status);
-      return r.clone().text().then(function (html) {
-        // This tab can be older than the page, and then knows other quiz files.
-        var now = /data-version="(\w+)"/.exec(html);
-        if ((now ? now[1] : null) !== (quiz ? quiz.getAttribute('data-version') : null)) throw new Error('changed');
-        return cache.addAll(extras());
-      }).then(function () {
-        return cache.put(page, r); // last: a saved page means that everything is there
-      });
-    }).then(function () { return copy.drop(true); });
+    });
   }
 
-  // All lessons of a list, one after the other.
+  // All lessons of a list, one after the other. Those that left the website are not in the way of the others.
   function unit(cache, box) {
     var button = box.firstChild, state = box.lastChild;
     var links = [].slice.call(box.nextSibling.getElementsByTagName('a'));
-    var working = false, paused = false;
+    var working = false, paused = false, gone = 0;
     function missing() {
       return Promise.all(links.map(function (a) { return cache.match(a.href); })).then(function (found) {
         return links.filter(function (a, i) { return !found[i]; });
@@ -88,20 +93,23 @@ window.onebarSave = function (app) {
         var left = todo.reduce(function (sum, a) { return sum + parseFloat(a.querySelector('.size').textContent); }, 0);
         button.textContent = (todo.length < links.length ? 'Save the other ' : 'Save all ') + todo.length +
           (todo.length === 1 ? ' lesson (' : ' lessons (') + app.mb(left * 1e6) + ' MB)';
-        state.textContent = todo.length ? '' : 'All ' + links.length + ' lessons are saved on this phone.';
+        state.textContent = (gone ? gone + (gone === 1 ? ' lesson is' : ' lessons are') + ' no longer on the website. ' : '') +
+          (todo.length || !links.length ? '' : links.length === 1 ? 'The other lesson is saved on this phone.' : 'All ' + (gone ? 'others' : links.length + ' lessons') + ' are saved on this phone.');
       });
     }
     function one(a, n) {
-      return fetch(a.href).then(function (r) {
-        if (!r.ok) throw new Error('status ' + r.status);
+      return fetch(a.href, { cache: 'no-cache' }).then(function (r) {
+        if (r.status === 404 || r.status === 410) { links.splice(links.indexOf(a), 1); gone++; return; }
+        if (r.status !== 200) throw new Error('status ' + r.status);
         return r.text();
       }).then(function (html) {
+        if (!html) return;
         var lesson = new DOMParser().parseFromString(html, 'text/html');
         var file = app.choose(lesson.getElementsByTagName('source')), total = app.size(file);
-        return save(app.copy(cache, a.href, new URL(file.getAttribute('src'), a.href).href, total), lesson, function (done) {
+        return save(app.copy(cache, a.href, new URL(file.getAttribute('src'), a.href).href, total), function (done) {
           if (paused) throw new Error('paused');
           state.textContent = 'Lesson ' + n + ' of ' + links.length + ': ' + app.mb(done) + ' of ' + app.mb(total) + ' MB';
-        });
+        }, lesson);
       });
     }
     button.onclick = function () {
@@ -126,6 +134,7 @@ window.onebarSave = function (app) {
 
   return {
     save: save,
+    video: video,
     unit: function (box) { return caches.open('saved').then(function (cache) { return unit(cache, box); }); }
   };
 };
