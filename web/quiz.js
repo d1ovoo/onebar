@@ -360,7 +360,15 @@
     questions.src = media + 'questions.js' + version;
     // The page itself is kept together with its questions, so that a review works without internet.
     if (window.caches) caches.match(questions.src).then(function (have) {
-      if (!have) return caches.open('quiz').then(function (c) { return c.add(location.href.split(/[?#]/)[0]); });
+      var page = location.href.split(/[?#]/)[0];
+      if (!have) return fetch(page).then(function (r) {
+        return r.clone().text().then(function (html) {
+          // Not if this tab is older than the page: that one asks for other questions.
+          if (r.status === 200 && html.indexOf('data-version="' + version.slice(1) + '"') > 0) {
+            return caches.open('quiz').then(function (c) { return c.put(page, r); });
+          }
+        });
+      });
     }).catch(function () {});
     questions.onerror = function () { panel.innerHTML = ''; put(panel, text('p', 'The quiz did not load. Check the connection and open this page again.', 'note')); };
     doc.body.appendChild(questions);
