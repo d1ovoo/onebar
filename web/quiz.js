@@ -81,8 +81,10 @@
     var box = el('details'), title = el('summary'), name = el('input');
     who.all.forEach(function (w) {
       if (w[0] === who.now) title.textContent = 'Learner: ' + w[1];
-      else put(box, button(w[1], function () { who.now = w[0]; save(); }, 'plain'));
+      else put(box, button(w[1], function () { latest(); who.now = w[0]; save(); }, 'plain'));
     });
+    // Another tab may have added or removed learners.
+    function latest() { who = read(WHO) || who; }
     function save() { write(WHO, who); changed(); }
     name.setAttribute('aria-label', 'Name of a new learner');
     name.maxLength = 30;
@@ -90,6 +92,7 @@
       name, button('Add learner', function () {
         var n = name.value.replace(/^\s+|\s+$/g, '');
         if (!n) return;
+        latest();
         // The first name belongs to whoever has practised so far.
         if (who.all.length === 1 && who.all[0][1] === 'Learner 1' && !read(cardsKey())) who.all[0][1] = n;
         else { who.all.push([who.next, n]); who.now = who.next++; }
@@ -97,8 +100,11 @@
       }));
     if (who.all.length > 1) put(box, button('Remove this learner', function () {
       if (!confirm('Delete this learner and all results?')) return;
+      var gone = who.now;
       try { localStorage.removeItem(cardsKey()); } catch (e) {}
-      who.all = who.all.filter(function (w) { return w[0] !== who.now; });
+      latest();
+      who.all = who.all.filter(function (w) { return w[0] !== gone; });
+      if (!who.all.length) who.all = [[who.next++, 'Learner 1']];
       who.now = who.all[0][0];
       save();
     }, 'plain'));
@@ -167,7 +173,7 @@
       var all = cards(), mine = all[key] || (all[key] = { t: heading, c: {} });
       mine.t = heading;
       mine.c[q.id] = move(mine.c[q.id], right, today());
-      return write(WHO, who) && write(cardsKey(), all);
+      return !!(read(WHO) || write(WHO, who)) && write(cardsKey(), all);
     }
 
     function clear(title) { panel.innerHTML = ''; var h = text('h2', title); h.tabIndex = -1; put(panel, h); return h; }
