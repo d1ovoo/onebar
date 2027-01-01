@@ -46,7 +46,7 @@
   }
   // Names a question by its content, so that progress survives when other questions change.
   function name(q) {
-    var s = q.q + JSON.stringify(q.c || q.s || q.m || q.o), h = 5381;
+    var s = q.q + JSON.stringify([q.c || q.s || q.m || q.o, q.r, q.i]), h = 5381;
     for (var i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0;
     return h.toString(36);
   }

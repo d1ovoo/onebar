@@ -178,6 +178,8 @@ fn answers_and_review_dates() {
          ['\u22125', '-5', 2], ['54\u00b0', '54', 2], ['photosynthesys', 'photosynthesis', 1], ['freind', 'friend', 1],
          ['cat', 'car', 0], ['1001', '1000', 0], ['4', '5', 0], ['1/2', '1/3', 0], ['evaporation', 'condensation', 0]
         ].forEach(function (t) { assert.strictEqual(q.same(t[0], ['zzz', t[1]]), t[2], t[0]); });
+        var names = [{ q: 'a', c: ['x', 'y'], r: [0] }, { q: 'a', c: ['x', 'y'], r: [1] }, { q: 'a', c: ['x', 'y'], r: [0], i: 1 }].map(q.name);
+        assert(names[0] !== names[1] && names[0] !== names[2]);
         var card = q.move(null, true, 100);
         assert.deepStrictEqual(card, [1, 103]);
         assert.deepStrictEqual(q.move(card, true, 101), card, 'practising early changes nothing');
