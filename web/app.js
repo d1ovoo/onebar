@@ -111,14 +111,14 @@
     }
 
     var save = id('save'), remove = id('remove'), share = id('share'), state = id('state');
-    var page = location.href.split(/[?#]/)[0], cache, working = false, saved = false;
+    var page = location.href.split(/[?#]/)[0], cache, working = false, own; // own: the video that is saved
     function refresh() {}
     if (share && navigator.share) {
       share.hidden = false;
       share.onclick = function () {
-        if (!saved || !sendsFiles()) return navigator.share({ title: doc.title, url: page }).catch(function () {});
+        if (!sendsFiles()) return navigator.share({ title: doc.title, url: page }).catch(function () {});
         // Quick Share, Bluetooth and AirDrop need no internet.
-        cache.match(file.src).then(function (r) { return r.blob(); }).then(function (b) {
+        cache.match(own.src).then(function (r) { return r.blob(); }).then(function (b) {
           return navigator.share({ title: doc.title, files: [new File([b], doc.title.replace(/[^A-Za-z0-9]+/g, '-') + '.mp4', { type: 'video/mp4' })] });
         }).catch(function (e) {
           if (e.name !== 'AbortError') state.textContent = 'This phone cannot send it. Download the video file below and send that.';
@@ -129,21 +129,21 @@
 
     // Chrome refuses more than 50 MB.
     function sendsFiles() {
-      return navigator.canShare && size(file) < 50e6 &&
+      return own && navigator.canShare && size(own) < 50e6 &&
         navigator.canShare({ files: [new File(['x'], 'x.mp4', { type: 'video/mp4' })] });
     }
     function mine() { return copy(cache, page, file.src, size(file)); }
     refresh = function () {
       if (working || !cache) return;
-      Promise.all([cache.match(page), mine().bytes()]).then(function (found) {
-        var done = found[1];
-        saved = !!found[0];
+      Promise.all([cache.match(page), mine().bytes()].concat([].map.call(sources, function (s) { return cache.match(s.src); }))).then(function (found) {
+        var done = found[1], saved = !!found[0];
+        own = saved && [].filter.call(sources, function (s, i) { return found[i + 2]; })[0];
         save.hidden = saved;
         save.disabled = false;
         remove.hidden = !saved && !done;
         remove.textContent = saved ? 'Remove from this phone' : 'Delete the saved part';
         save.textContent = done ? 'Continue saving' : 'Save to this phone (' + mb(size(file)) + ' MB)';
-        if (share) share.textContent = saved && sendsFiles() ? 'Send the video to another phone' : 'Share';
+        if (share) share.textContent = sendsFiles() ? 'Send the video to another phone' : 'Share';
         if (saved) state.textContent = 'Saved. You can watch it without internet.';
         else if (done) state.textContent = mb(done) + ' of ' + mb(size(file)) + ' MB are on this phone.';
       });
