@@ -40,3 +40,4 @@ button[disabled]{background:#fff;color:#4a4a4a;border-color:#8a8a8a;cursor:defau
 .note{border-left:5px solid #f2a900;padding:2px 0 2px 12px}
 summary{padding:12px 0;font-weight:bold;color:#14286e;cursor:pointer}
 .credit{border-top:1px solid #c9d3ea;margin-top:28px;padding-top:8px;font-size:15px;overflow-wrap:break-word;word-wrap:break-word}
+.bare{display:none}

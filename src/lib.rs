@@ -4,6 +4,7 @@ pub mod keyframes;
 pub mod library;
 pub mod media;
 pub mod oak;
+pub mod pack;
 pub mod produce;
 pub mod quality;
 pub mod quiz;

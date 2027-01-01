@@ -96,13 +96,14 @@
   }
   function mark(page) {
     if (page.getElementById('withdrawn')) return;
-    var note = page.createElement('p'), video = page.getElementById('video'), link = page.querySelector('a[download]');
+    var note = page.createElement('p'), video = page.getElementById('video'), link = page.querySelector('a[download]'), share = page.getElementById('share');
     note.id = 'withdrawn';
     note.className = 'note';
     note.textContent = 'This lesson is no longer on the website. Your copy still works, but please do not pass it on.';
     video.parentNode.insertBefore(note, video);
     while (link && link.nodeName !== 'DETAILS') link = link.parentNode;
     if (link) link.parentNode.removeChild(link);
+    if (share) share.parentNode.removeChild(share);
   }
 
   // Deletes the small files of a saved lesson that its page does not name, or all of them.

@@ -92,6 +92,40 @@ Saved lessons update themselves when the student is online: the page, captions a
 without asking. To withdraw a lesson, build the website without it, so that its page answers 404 or 410. Students
 keep their saved copy, with a note.
 
+## Packs: lessons without internet
+
+`onebar pack` puts chosen lessons and their pages into `packs/<name>/` and `packs/<name>.zip`:
+
+```
+onebar pack --subject maths --year 7
+onebar pack --unit "Plotting coordinates"
+onebar pack --only <lesson-id> --only <lesson-id> --name for-tuesday
+```
+
+A pack has the files that play on every phone. `--video small` takes the much smaller AV1 files, which only
+newer phones play, and `--video both` takes both.
+
+To give a pack to students:
+
+1. Computer: extract the ZIP and open `index.html`, also straight from an SD card or USB stick.
+2. Phone: copy the folder to an SD card, a USB stick with a phone plug, or over a cable. In the file manager, open
+   `videos` and tap a lesson. Android does not let a browser open the pages from there; the page then says so.
+3. Phone to phone: select the files in `videos` and send them with Quick Share or Bluetooth.
+
+For the pages and search on Android, or for a whole class over the Wi-Fi of a Raspberry Pi, make a file for
+[Kiwix](https://kiwix.org):
+
+```
+pip install libzim==3.13.1
+onebar pack --unit "Plotting coordinates" --video both
+python3 export/zim.py packs/plotting-coordinates plotting-coordinates.zim --title "Plotting coordinates" \
+    --creator "Oak National Academy" --licence "Open Government Licence v3.0"
+```
+
+Keep `--video both` here: Kiwix for Linux computers cannot play `lesson.mp4` (H.264), and older phones cannot play `small.mp4`.
+
+A pack does not update itself. If a lesson is withdrawn, make the pack again and ask for the old one to be deleted.
+
 ## Comparing formats
 
 `onebar compare lesson.mp4` writes to `out/lesson/` what Phase 1 compared: `A.mp4` (plain video), `B/`

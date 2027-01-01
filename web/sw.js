@@ -25,7 +25,7 @@ self.addEventListener('fetch', function (e) {
 
 function page(request, url) {
   var plain = url.origin + url.pathname.replace(/\/$/, '/index.html');
-  if (/\/(quiz|questions|update)\.js$|\/q\d+\.(webp|jpg)$/.test(plain)) return quiz(request, plain);
+  if (/\/(quiz|save|questions|update)\.js$|\/q\d+\.(webp|jpg)$/.test(plain)) return quiz(request, plain);
   if (/\.vtt$/.test(plain)) plain += url.search; // the version
   // The newest version first, then the copy that came with a saved lesson.
   return caches.open(CORE).then(function (c) { return c.match(plain); }).then(function (hit) {
@@ -45,7 +45,7 @@ function page(request, url) {
 // address, so they are not fetched twice and a corrected quiz is fetched. The old one stays for tabs
 // and kept pages that still ask for it.
 function quiz(request, plain) {
-  var script = /\/(quiz|update)\.js$/.test(plain), key = script ? plain : request.url;
+  var script = /\/(quiz|save|update)\.js$/.test(plain), key = script ? plain : request.url;
   function kept() { return caches.match(key); }
   return (script ? caches.open(CORE).then(function (c) { return c.match(plain); }) : kept()).then(function (hit) {
     return hit || fetch(request).then(function (r) {

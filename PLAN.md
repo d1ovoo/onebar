@@ -259,8 +259,9 @@ complexity, B at about 10% less is not. C has almost no complexity, so even a mo
 - Captions and the lesson as text, if the source has them.
 - Attribution, licence, original link and third-party credits on every lesson page; title, maker and licence
   also inside the video files, for when they are passed on.
-- All links are relative and name a file, so the folder should also work from an SD card or USB stick
-  (saving inside the browser does not; not tried on a phone).
+- All links are relative and name a file. `onebar pack` makes a folder for SD cards and USB sticks: captions are
+  inside the pages, because Chrome does not load caption files from disk, and nothing in it needs a server.
+  Android (emulator, version 14) opens the pages without their style and script, so they point to the folder `videos`.
 - Saving needs `https`, which every normal web host provides.
 
 ## 7. Open questions
@@ -271,7 +272,7 @@ complexity, B at about 10% less is not. C has almost no complexity, so even a mo
   jump take there, and which share of students can use it?
 - Real Oak lessons may behave differently from the six measured here.
 - Is 5 fps enough for science practicals? They cannot be recognised by their subject.
-- Year 12, and packaging for Kolibri.
+- Year 12, and packaging for Kolibri. Its importer (Ricecooker 0.8.0, dry run) keeps `lesson.mp4` as it is.
 
 ## 8. Compression (benchmark of 2026-12-28)
 

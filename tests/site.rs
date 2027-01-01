@@ -151,6 +151,7 @@ fn a_quiz_costs_nothing_until_it_is_opened() {
     assert!(with.len() - without.len() < 220, "{}", with.len() - without.len());
     assert!(with.contains("(1 question, "), "{with}");
     assert!(!with.contains("update.js") && out.join("update.js").is_file());
+    assert!(!with.contains("save.js") && out.join("save.js").is_file());
     assert!(!with.contains("quiz.js") && !with.contains("questions.js"));
     assert!(out.join("quiz.js").is_file() && out.join("media/test/a/q1.webp").is_file());
     let script = fs::read_to_string(out.join("media/test/a/questions.js")).unwrap();
