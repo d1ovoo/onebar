@@ -378,6 +378,7 @@ fn a_cached_run_notices_lessons_that_oak_restricts_or_withdraws() {
             original_bytes: 1,
             duration_s: 1.0,
             captions: false,
+            listen: None,
             work_s: 1.0,
         };
         let to = dir.join("oak").join(id);

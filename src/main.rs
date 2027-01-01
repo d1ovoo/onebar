@@ -38,6 +38,12 @@ enum Command {
         #[command(flatten)]
         many: Many,
     },
+    /// Add the files for listening without video to lessons that were converted before this existed
+    Listen {
+        /// Folder with the converted lessons
+        #[arg(long, default_value = "lessons")]
+        library: PathBuf,
+    },
     /// Make the student website from all converted lessons
     Site {
         /// Folder with the converted lessons
@@ -123,6 +129,10 @@ fn main() -> Result<()> {
             convert(&Oak::new(&key_stage, &subject, &cache)?.refresh(refresh), many)
         }
         Command::Folder { path, many } => convert(&Folder::new(&path), many),
+        Command::Listen { library } => {
+            println!("{} lessons can now be listened to without video", library::add_listening(&library)?);
+            Ok(())
+        }
         Command::Site { library, out } => {
             let lessons = site::build(&library, &out)?;
             println!("{lessons} lessons. Open {}", out.join("index.html").display());

@@ -114,6 +114,35 @@ fn a_batch_survives_bad_lessons_and_continues_where_it_stopped() {
         assert!(inside.windows(10).any(|w| w == b"By someone"), "{}", f.name);
     }
     assert_eq!(done[0].1.lesson.attribution, "By someone");
+    // The sound alone and with slides, as long as the lesson and with the attribution inside.
+    let listen = done[0].1.listen.as_ref().unwrap();
+    let names: Vec<&str> = listen.files().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["slides-small.mp4", "sound-small.mp4", "sound.mp4"]);
+    for f in listen.files() {
+        let inside = fs::read(folder.join(&f.name)).unwrap();
+        assert_eq!(inside.len() as u64, f.bytes);
+        assert!(inside.windows(10).any(|w| w == b"By someone"), "{}", f.name);
+        let long = media::duration(&folder.join(&f.name)).unwrap();
+        assert!((3.5..5.5).contains(&long), "{} takes {long} s", f.name);
+    }
+    // Lessons converted before listening existed get the same files later.
+    let mut old = done[0].1.clone();
+    old.listen = None;
+    fs::write(folder.join(RECORD), serde_json::to_vec(&old).unwrap()).unwrap();
+    assert_eq!(onebar::library::add_listening(&library).unwrap(), 1);
+    assert_eq!(onebar::library::add_listening(&library).unwrap(), 0);
+    // A damaged one does not hide the lesson, and is made again.
+    fs::remove_file(folder.join("sound.mp4")).unwrap();
+    // A website shares the other files on disk, and must not notice.
+    let shared = library.join("shared.mp4");
+    fs::hard_link(folder.join("sound-small.mp4"), &shared).unwrap();
+    fs::write(&shared, "as it was").unwrap();
+    let left = onebar::library::records(&library).unwrap();
+    assert!(left.iter().any(|(f, r)| *f == folder && r.listen.is_none()));
+    assert_eq!(onebar::library::add_listening(&library).unwrap(), 1);
+    assert!(folder.join("sound.mp4").is_file() && !folder.join("listen.part").exists());
+    assert_eq!(fs::read_to_string(&shared).unwrap(), "as it was");
+    fs::remove_file(&shared).unwrap();
     // Nothing half-finished stays behind, and nothing was written outside the library.
     let mut names: Vec<_> = fs::read_dir(library.join("fake"))
         .unwrap()

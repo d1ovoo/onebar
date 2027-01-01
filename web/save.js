@@ -55,13 +55,15 @@ window.onebarSave = function (app) {
   }
 
   // `seen` is the lesson's page. It can be older than the website, and then knows other small files.
-  function versions(html) { return String(html.match(/data-version="\w+|captions\.vtt\?\w+/g)); }
+  function versions(html) { return String(html.match(/data-version="\w+|(captions\.vtt|text\.html)\?\w+/g)); }
   function save(copy, progress, seen) {
     var cache = copy.cache, page = copy.page, quiz = seen.getElementById('quiz');
     function extras() {
-      var track = seen.getElementsByTagName('track')[0], all = [root + 'style.css', root + 'app.js'];
+      var track = seen.getElementsByTagName('track')[0], read = seen.getElementById('read');
+      var all = [root + 'style.css', root + 'app.js', root + 'study.js'];
       function add(path) { all.push(new URL(path, page).href); }
       if (track) add(track.getAttribute('src'));
+      if (read) add(read.getAttribute('href'));
       if (quiz) {
         var media = quiz.getAttribute('data-media'), version = '?' + quiz.getAttribute('data-version');
         var end = jpeg && quiz.getAttribute('data-jpeg') ? '.jpg' : '.webp';
@@ -86,19 +88,33 @@ window.onebarSave = function (app) {
 
   // All lessons of a list, one after the other. Those that left the website are not in the way of the others.
   function unit(cache, box) {
-    var button = box.firstChild, state = box.lastChild;
+    var button = box.firstChild, state = box.lastChild, ways = box.querySelector('select');
+    var opus = document.createElement('video').canPlayType('audio/mp4; codecs="opus"') ? 0 : 1;
     var links = [].slice.call(box.nextSibling.getElementsByTagName('a'));
     var working = false, paused = false, gone = 0;
     function missing() {
-      return Promise.all(links.map(function (a) { return cache.match(a.href); })).then(function (found) {
+      return Promise.all(links.map(function (a) {
+        return cache.match(a.href).then(function (r) {
+          // Everything that can be saved has the voice, but not everything has the video.
+          return r && (ways && ways.value || r.text().then(function (html) {
+            var videos = [].slice.call(new DOMParser().parseFromString(html, 'text/html').querySelectorAll('#video source'));
+            return Promise.all(videos.map(function (v) { return cache.match(new URL(v.getAttribute('src'), a.href).href); }));
+          }).then(function (have) { return have.some(Boolean); }));
+        });
+      })).then(function (found) {
         return links.filter(function (a, i) { return !found[i]; });
       });
+    }
+    // In millions of bytes.
+    function size(a) {
+      return ways && ways.value ? a.getAttribute('data-voice').split(' ')[opus] / 1e6 : parseFloat(a.querySelector('.size').textContent);
     }
     function refresh() {
       return missing().then(function (todo) {
         button.hidden = !todo.length;
         button.disabled = false;
-        var left = todo.reduce(function (sum, a) { return sum + parseFloat(a.querySelector('.size').textContent); }, 0);
+        if (ways) { ways.hidden = !todo.length && !ways.value; ways.disabled = false; }
+        var left = todo.reduce(function (sum, a) { return sum + size(a); }, 0);
         button.textContent = (todo.length < links.length ? 'Save the other ' : 'Save all ') + todo.length +
           (todo.length === 1 ? ' lesson (' : ' lessons (') + app.mb(left * 1e6) + ' MB)';
         state.textContent = (gone ? gone + (gone === 1 ? ' lesson is' : ' lessons are') + ' no longer on the website. ' : '') +
@@ -113,8 +129,14 @@ window.onebarSave = function (app) {
       }).then(function (html) {
         if (!html) return;
         var lesson = new DOMParser().parseFromString(html, 'text/html');
-        var file = app.choose(lesson.getElementsByTagName('source')), total = app.size(file);
-        return save(app.copy(cache, a.href, new URL(file.getAttribute('src'), a.href).href, total), function (done) {
+        var file = app.choose(lesson.getElementsByTagName('source')), src = file.getAttribute('src'), total = app.size(file);
+        var voice = ways && ways.value && lesson.querySelector('[data-way=voice]');
+        if (voice) {
+          src = voice.getAttribute('href');
+          if (!opus) src = src.replace(/[^\/]*$/, voice.getAttribute('data-file'));
+          total = +voice.getAttribute(opus ? 'data-many' : 'data-few');
+        }
+        return save(app.copy(cache, a.href, new URL(src, a.href).href, total), function (done) {
           if (paused) throw new Error('paused');
           state.textContent = 'Lesson ' + n + ' of ' + links.length + ': ' + app.mb(done) + ' of ' + app.mb(total) + ' MB';
         }, lesson);
@@ -126,6 +148,7 @@ window.onebarSave = function (app) {
       paused = false;
       button.disabled = false;
       button.textContent = 'Pause';
+      if (ways) ways.disabled = true;
       missing().then(function (todo) {
         return todo.reduce(function (before, a) {
           return before.then(function () { return one(a, links.indexOf(a) + 1); });
@@ -137,6 +160,7 @@ window.onebarSave = function (app) {
         return refresh().then(function () { if (text) state.textContent = text; });
       });
     };
+    if (ways) ways.onchange = refresh;
     return refresh();
   }
 

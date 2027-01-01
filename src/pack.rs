@@ -4,7 +4,8 @@
 //! names and folders that make sense in a file manager.
 
 use crate::library::{self, Record};
-use crate::produce::{SMALL, STANDARD};
+use crate::listen::SOUND;
+use crate::produce::{VideoFile, SMALL, STANDARD};
 use crate::site::{self, slug};
 use anyhow::{bail, Context, Result};
 use clap::{Args, ValueEnum};
@@ -44,6 +45,9 @@ pub struct Choice {
     /// Which video files to include
     #[arg(long, value_enum, default_value_t)]
     pub video: Video,
+    /// Also include the voice alone and, with the AV1 videos, the voice with slides
+    #[arg(long)]
+    pub listen: bool,
 }
 
 /// Whether anything is left of this in a file name.
@@ -114,12 +118,21 @@ pub fn build(library: &Path, out: &Path, name: Option<&str>, choice: &Choice, zi
         bail!("no finished lesson in {} fits. There are:\n{}", library.display(), units.join("\n"));
     }
     for (_, r) in &mut found {
-        match choice.video {
+        // Lessons from elsewhere might have only one file, and that is better than none.
+        let keep = |files: &mut Vec<VideoFile>, small, standard| match choice.video {
             Video::Both => {}
-            // Lessons from elsewhere might have only one file, and that is better than none.
-            _ if r.files.len() == 1 => {}
-            Video::Standard => r.files.retain(|f| f.name == STANDARD),
-            Video::Small => r.files.retain(|f| f.name == SMALL),
+            _ if files.len() == 1 => {}
+            Video::Standard => files.retain(|f| f.name == standard),
+            Video::Small => files.retain(|f| f.name == small),
+        };
+        keep(&mut r.files, SMALL, STANDARD);
+        // The video is on the card already, so these would mostly cost space.
+        r.listen = r.listen.take().filter(|_| choice.listen);
+        if let Some(listen) = &mut r.listen {
+            keep(&mut listen.sound, SOUND[0], SOUND[1]);
+            if choice.video == Video::Standard {
+                listen.slides = None; // they play on newer phones only
+            }
         }
         if r.files.is_empty() {
             bail!("{} does not have the chosen kind of video", r.lesson.id);
@@ -130,6 +143,13 @@ pub fn build(library: &Path, out: &Path, name: Option<&str>, choice: &Choice, zi
     let folder = out.join(&name);
     site::write(&found, &folder, true)?;
     let mut text = README.to_owned();
+    let listen = || found.iter().filter_map(|(_, r)| r.listen.as_ref());
+    if listen().next().is_some() {
+        text += "\nFiles with \"-voice\" in their name have only the sound.\n";
+    }
+    if listen().any(|l| l.slides.is_some()) {
+        text += "Files with \"-slides\" in their name have the sound and a still picture of each slide.\n";
+    }
     for (_, r) in &found {
         let l = &r.lesson;
         text += &format!("\n{}\n  {}\n  {} {}\n  {}\n", l.title, l.attribution, l.licence, l.licence_url, l.source_url);

@@ -9,20 +9,25 @@ use anyhow::Result;
 use std::path::Path;
 
 /// Pictures are compared at this size. Small enough to be fast, large enough to notice a new slide.
-pub const WIDTH: usize = 160;
-pub const HEIGHT: usize = 88;
+const WIDTH: usize = 160;
+const HEIGHT: usize = 88;
 const BLOCK: usize = 8;
 
-/// The share of the picture that clearly differs from the one before, from 0 to 1.
-/// Both are grey pictures of `WIDTH` x `HEIGHT`.
-pub fn change(before: &[u8], now: &[u8]) -> f64 {
-    let (columns, rows) = (WIDTH / BLOCK, HEIGHT / BLOCK);
+/// Which blocks clearly differ between two grey pictures of the same size.
+pub fn changed_blocks(before: &[u8], now: &[u8], width: usize) -> Vec<bool> {
+    let (columns, rows) = (width / BLOCK, before.len() / width / BLOCK);
     let mut sums = vec![0u32; columns * rows];
     for (i, (a, b)) in before.iter().zip(now).enumerate() {
-        sums[i / WIDTH / BLOCK * columns + i % WIDTH / BLOCK] += u32::from(a.abs_diff(*b));
+        sums[i / width / BLOCK * columns + i % width / BLOCK] += u32::from(a.abs_diff(*b));
     }
     let limit = 6 * (BLOCK * BLOCK) as u32;
-    sums.iter().filter(|s| **s > limit).count() as f64 / sums.len() as f64
+    sums.iter().map(|s| *s > limit).collect()
+}
+
+/// The share of the picture that clearly differs from the one before, from 0 to 1.
+pub fn change(before: &[u8], now: &[u8]) -> f64 {
+    let blocks = changed_blocks(before, now, WIDTH);
+    blocks.iter().filter(|b| **b).count() as f64 / blocks.len() as f64
 }
 
 /// Reads a whole video at `fps` pictures per second and returns how much each picture changed.

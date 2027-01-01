@@ -71,6 +71,8 @@ Give each lesson a folder with the video as `source.<ext>` and a `source.json`, 
 
 Licences that forbid changed copies (ND) or are unclear are refused.
 
+If there is a transcript with times, add it as `captions.vtt`. It becomes the captions and the page for reading.
+
 ## Size, quality and time
 
 Every lesson becomes `small.mp4` (AV1 and Opus) and `lesson.mp4` (H.264 and AAC, plays everywhere). Converting takes about 40
@@ -81,6 +83,13 @@ seconds per minute of lesson on a computer with 6 cores.
 - Slides are compressed more than films as long as they still look right. `--fixed-crf` turns that off.
 
 How the settings were found: [PLAN.md](PLAN.md), section 8, and [bench/README.md](bench/README.md).
+
+## Studying with less data
+
+Every lesson with sound also gets `sound-small.mp4` and `sound.mp4` (the voice alone) and, for phones that play AV1,
+`slides-small.mp4` (the voice with a still picture of each slide, never early and at most 2 s late). The lesson page offers
+them next to the video, each with its size, and a page with the transcript that loads no media. `onebar listen` adds these
+files to lessons that were converted before.
 
 ## Website
 
@@ -103,7 +112,10 @@ onebar pack --only <lesson-id> --only <lesson-id> --name for-tuesday
 ```
 
 A pack has the files that play on every phone. `--video small` takes the much smaller AV1 files, which only
-newer phones play, and `--video both` takes both.
+newer phones play, and `--video both` takes both. The page to read is always there.
+
+`--listen` adds the voice alone (`-voice`) and, with `small` or `both`, the voice with slides (`-slides`). They are left
+out otherwise, because the video is on the card already: the voice alone makes a pack about 56% larger.
 
 To give a pack to students:
 
@@ -121,6 +133,8 @@ onebar pack --unit "Plotting coordinates" --video both
 python3 export/zim.py packs/plotting-coordinates plotting-coordinates.zim --title "Plotting coordinates" \
     --creator "Oak National Academy" --licence "Open Government Licence v3.0"
 ```
+
+The `.zim` has what the pack has, so add `--listen` to `onebar pack` if it should have the voices and slides too.
 
 Keep `--video both` here: Kiwix for Linux computers cannot play `lesson.mp4` (H.264), and older phones cannot play `small.mp4`.
 

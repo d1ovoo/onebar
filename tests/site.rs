@@ -1,5 +1,6 @@
 //! Builds the website from a small made-up library.
 
+use onebar::listen::Listen;
 use onebar::library::{Record, CAPTIONS, RECORD};
 use onebar::produce::VideoFile;
 use onebar::quiz::{Answer, Image, Question, Quiz, QUIZ};
@@ -11,12 +12,19 @@ use std::path::{Path, PathBuf};
 fn add(library: &Path, id: &str, title: &str, subject: &str, year: &str, unit: &str, position: usize) {
     let dir = library.join("test").join(id);
     fs::create_dir_all(&dir).unwrap();
-    let mut files = Vec::new();
-    for (name, bytes) in [("small.mp4", 100_000), ("lesson.mp4", 300_000)] {
-        fs::write(dir.join(name), vec![1; bytes]).unwrap();
-        let mime = "video/mp4; codecs=\"x\"".to_owned();
-        files.push(VideoFile { name: name.into(), mime, bytes: bytes as u64 });
-    }
+    let made = |files: &[(&str, usize)]| -> Vec<VideoFile> {
+        let one = |&(name, bytes): &(&str, usize)| {
+            fs::write(dir.join(name), vec![1; bytes]).unwrap();
+            VideoFile { name: name.into(), mime: "video/mp4; codecs=\"x\"".into(), bytes: bytes as u64 }
+        };
+        files.iter().map(one).collect()
+    };
+    let files = made(&[("small.mp4", 100_000), ("lesson.mp4", 300_000)]);
+    // One lesson stays as it was before listening existed.
+    let listen = (id != "e").then(|| Listen {
+        slides: made(&[("slides-small.mp4", 60_000)]).pop(),
+        sound: made(&[("sound-small.mp4", 50_000), ("sound.mp4", 150_000)]),
+    });
     fs::write(dir.join(CAPTIONS), "WEBVTT\n\n00:00.000 --> 00:01.000\nHello <b>class</b>\n").unwrap();
     let lesson = Lesson {
         id: id.into(),
@@ -33,7 +41,7 @@ fn add(library: &Path, id: &str, title: &str, subject: &str, year: &str, unit: &
         guidance: vec![],
     };
     let record = Record {
-        lesson, position, files, original_bytes: 9, duration_s: 600.0, captions: true, work_s: 1.0,
+        lesson, position, files, original_bytes: 9, duration_s: 600.0, captions: true, listen, work_s: 1.0,
     };
     fs::write(dir.join(RECORD), serde_json::to_vec(&record).unwrap()).unwrap();
 }
@@ -68,8 +76,8 @@ fn website(name: &str) -> (PathBuf, PathBuf) {
 fn every_link_leads_somewhere_and_pages_stay_small() {
     let (_, out) = website("site-links");
     let all = pages(&out);
-    // Home, saved, two subjects, three years, five lessons.
-    assert_eq!(all.len(), 12);
+    // Home, saved, two subjects, three years, five lessons and their texts.
+    assert_eq!(all.len(), 17);
     for page in all {
         let html = fs::read_to_string(&page).unwrap();
         assert!(html.len() < 4000, "{} has {} bytes", page.display(), html.len());
@@ -90,6 +98,11 @@ fn every_link_leads_somewhere_and_pages_stay_small() {
         .map(|f| fs::metadata(out.join(f)).unwrap().len())
         .sum();
     assert!(first < 20_000, "{first}");
+    // The script for studying is fetched with the first lesson, not before.
+    for f in ["index.html", "saved.html", "sw.js"] {
+        assert!(!fs::read_to_string(out.join(f)).unwrap().contains("'study.js'"));
+        assert!(!fs::read_to_string(out.join(f)).unwrap().contains("src=\"study.js\""));
+    }
 }
 
 #[test]
@@ -101,13 +114,14 @@ fn lessons_are_in_teaching_order_with_size_and_credit() {
     assert!(place("Second &amp; ") < place("Third"));
     assert!(year.contains("data-small=\"0.1 MB\">0.3 MB"));
     let lesson = fs::read_to_string(out.join("l/test-a.html")).unwrap();
-    for part in ["preload=\"none\"", "By &lt;a&gt;", "CC BY 4.0", "https://example.org/lesson", "Hello class", "10 minutes"] {
+    for part in ["preload=\"none\"", "By &lt;a&gt;", "CC BY 4.0", "https://example.org/lesson", "10 minutes"] {
         assert!(lesson.contains(part), "{part} is missing");
     }
     // Corrected captions get a new address, because phones keep the old one.
     assert!(lesson.contains("captions.vtt?"), "{lesson}");
     // The small file comes first, because browsers take the first one they can play.
-    assert!(lesson.find("small.mp4") < lesson.find("lesson.mp4"));
+    let player = &lesson[lesson.find("<video").unwrap()..];
+    assert!(player.find("small.mp4").unwrap() < player.find("lesson.mp4").unwrap());
 }
 
 #[test]
@@ -218,4 +232,28 @@ fn answers_and_review_dates() {
         Ok(o) => assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr)),
         Err(_) => eprintln!("SKIPPED: Node.js is not installed"),
     }
+}
+
+#[test]
+fn every_way_to_study_shows_its_size_and_reading_needs_no_media() {
+    let (_, out) = website("site-ways");
+    let lesson = fs::read_to_string(out.join("l/test-a.html")).unwrap();
+    for part in [
+        "<a hidden data-way=\"slides\" href=\"../media/test/a/slides-small.mp4\"",
+        "data-way=\"voice\" href=\"../media/test/a/sound.mp4\" data-many=\"150000\"",
+        "Voice only <span>0.1 MB</span>", "data-few=\"50000\"", "../media/test/a/text.html?", "kind=\"captions\"",
+    ] {
+        assert!(lesson.contains(part), "{part} is missing in {lesson}");
+    }
+    let text = fs::read_to_string(out.join("media/test/a/text.html")).unwrap();
+    assert!(text.contains("Hello class") && text.contains("By &lt;a&gt;") && text.contains("CC BY 4.0"));
+    for media in ["<video", "<audio", "<img", ".mp4", ".vtt"] {
+        assert!(!text.contains(media), "reading must not need {media}");
+    }
+    // Many lessons can be saved as voices only, if all of them have one.
+    let lists: String = fs::read_dir(out.join("s")).unwrap().map(|f| fs::read_to_string(f.unwrap().path()).unwrap()).collect();
+    assert!(lists.contains("l/test-a.html\" data-voice=\"50000 150000\""), "{lists}");
+    // A lesson converted before listening existed keeps watching and reading.
+    let old = fs::read_to_string(out.join("l/test-e.html")).unwrap();
+    assert!(!old.contains("data-way=\"voice\"") && old.contains("../media/test/e/text.html?"));
 }
