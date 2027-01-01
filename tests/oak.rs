@@ -274,7 +274,7 @@ fn oak_explains_why_a_lesson_is_blocked() {
 }
 
 #[test]
-fn a_second_run_asks_only_for_videos() {
+fn a_second_run_asks_only_for_licences_and_videos() {
     let (api, seen) = server(|p, _| match p {
         VIDEO => (200, String::new(), vec![7; 100]),
         _ => small_oak(p),
@@ -289,13 +289,13 @@ fn a_second_run_asks_only_for_videos() {
     again.lesson(good).unwrap();
     again.captions(good).unwrap().unwrap();
     again.video(good, &cache.join("video.bin")).unwrap();
-    assert_eq!(paths(&seen), [VIDEO]);
+    assert_eq!(paths(&seen), [LICENCES, VIDEO]);
 
     seen.lock().unwrap().clear();
     oak(&api, &cache).refresh(true).list().unwrap();
     assert_eq!(paths(&seen), [BULK, LICENCES, ASSETS, ASSETS_2]);
     let files = std::fs::read_dir(cache.join("maths-secondary")).unwrap();
-    assert_eq!(files.count(), 3);
+    assert_eq!(files.count(), 2);
 }
 
 #[test]
@@ -331,4 +331,77 @@ fn refuses_names_that_do_not_belong_in_a_path() {
         assert!(oak.list().is_err());
     }
     assert!(seen.lock().unwrap().is_empty());
+}
+
+#[test]
+fn old_lesson_data_is_fetched_again() {
+    let (api, seen) = server(|p, _| small_oak(p));
+    let cache = folder("oak-old");
+    oak(&api, &cache).list().unwrap();
+    let dir = cache.join("maths-secondary");
+    let bulk = || {
+        let files = std::fs::read_dir(&dir).unwrap().map(|f| f.unwrap().path());
+        files.filter(|p| p.extension().unwrap() == "zip").collect::<Vec<_>>()
+    };
+    let new = bulk();
+    std::fs::rename(&new[0], dir.join("bulk-2026-01-01.zip")).unwrap();
+    seen.lock().unwrap().clear();
+    oak(&api, &cache).list().unwrap();
+    assert_eq!(paths(&seen), [BULK, LICENCES, ASSETS, ASSETS_2]);
+    assert_eq!(bulk().len(), 1);
+    assert!(!dir.join("bulk-2026-01-01.zip").exists());
+}
+
+#[test]
+fn a_cached_run_notices_lessons_that_oak_restricts_or_withdraws() {
+    let dir = folder("oak-changed");
+    std::fs::create_dir_all(&dir).unwrap();
+    let (api, _) = server(|p, before| match (p, before) {
+        // Oak's answer leaves out `gone`, a converted lesson of another subject.
+        (LICENCES, 1..) => ok(r#"{"good":"restricted","bare":"ogl-compatible","fine":"ogl-compatible"}"#),
+        _ => small_oak(p),
+    });
+    let cache = dir.join(".cache/oak");
+    let first = oak(&api, &cache);
+    let good = first.lesson(&first.list().unwrap()[0]).unwrap();
+    for id in ["good", "gone", "fine"] {
+        let lesson = onebar::source::Lesson { id: id.into(), ..good.clone() };
+        let record = onebar::library::Record {
+            lesson,
+            position: 0,
+            files: vec![onebar::produce::VideoFile { name: "small.mp4".into(), mime: String::new(), bytes: 1 }],
+            original_bytes: 1,
+            duration_s: 1.0,
+            captions: false,
+            work_s: 1.0,
+        };
+        let to = dir.join("oak").join(id);
+        std::fs::create_dir_all(&to).unwrap();
+        std::fs::write(to.join("small.mp4"), "x").unwrap();
+        std::fs::write(to.join("lesson.json"), serde_json::to_vec(&record).unwrap()).unwrap();
+    }
+    let batch = onebar::library::Batch {
+        jobs: 1,
+        limit: Some(0),
+        only: vec!["bare".into()],
+        dry_run: false,
+        settings: Default::default(),
+    };
+    let done = onebar::library::run(&oak(&api, &cache), &dir, &batch).unwrap();
+    assert_eq!(done.refused, 2);
+    let refused = std::fs::read_to_string(dir.join("oak/refused.jsonl")).unwrap();
+    let ids: Vec<String> = refused
+        .lines()
+        .map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap())
+        .filter(|l| l["reason"].as_str().unwrap().starts_with("already converted"))
+        .map(|l| l["id"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(ids, ["gone", "good"]);
+    // Only the owner deletes them.
+    assert_eq!(onebar::library::records(&dir).unwrap().len(), 3);
+
+    // The list stays when Oak cannot be asked.
+    let (broken, _) = server(|_, _| (401, String::new(), Vec::new()));
+    assert!(onebar::library::run(&oak(&broken, &cache), &dir, &batch).is_err());
+    assert_eq!(std::fs::read_to_string(dir.join("oak/refused.jsonl")).unwrap(), refused);
 }

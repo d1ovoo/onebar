@@ -48,6 +48,10 @@ pub trait Source: Sync {
     fn name(&self) -> &str;
     fn list(&self) -> Result<Vec<Entry>>;
     fn lesson(&self, entry: &Entry) -> Result<Lesson>;
+    /// Which of these finished lessons, all missing in `list`, may no longer be shared: id and reason.
+    fn withdrawn(&self, _ids: &[&str]) -> Result<Vec<(String, String)>> {
+        Ok(Vec::new())
+    }
     /// Saves the original video.
     fn video(&self, entry: &Entry, to: &Path) -> Result<()>;
     /// Timed captions (WebVTT), if the source has them.

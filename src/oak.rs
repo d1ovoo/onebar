@@ -12,8 +12,10 @@
 //! | File | Requests |
 //! |---|---|
 //! | `bulk-<date>.zip`: curriculum, summaries, transcripts | 1 per subject and phase |
-//! | `<key stage>-licences.json`: Oak's licence check | 1 |
 //! | `<key stage>-videos.json`: which lessons have a video, third-party credits | 1 per 300 |
+//!
+//! Both are fetched again after a week. Oak's licence check is one request in every run and is never
+//! kept, so that lessons which Oak restricts or withdraws are noticed.
 
 mod bulk;
 
@@ -40,6 +42,10 @@ const LICENCE_URL: &str =
     "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/";
 const PAGE: usize = 300;
 const TRIES: u32 = 4;
+/// Oldest bulk file that is used without fetching a new one.
+const MAX_AGE_DAYS: u64 = 7;
+/// Lessons in one licence check. Oak answers at least 2700.
+const CHECK: usize = 2500;
 
 /// Never shown, not even in debug output.
 struct Key(String);
@@ -238,9 +244,11 @@ impl Oak {
         if !self.refresh {
             let files = fs::read_dir(&folder).into_iter().flatten().filter_map(|f| Some(f.ok()?.path()));
             for file in files.filter(|p| p.extension().is_some_and(|e| e == "zip")) {
-                if bulk::check(&file, sequence).is_ok() {
-                    let name = file.file_stem().unwrap_or_default().to_string_lossy();
-                    let date = name.trim_start_matches("bulk-");
+                let name = file.file_stem().unwrap_or_default().to_string_lossy();
+                let date = name.trim_start_matches("bulk-");
+                if !is_fresh(date, days_now()) {
+                    println!("Oak's lesson data from {date} is too old; fetching it again");
+                } else if bulk::check(&file, sequence).is_ok() {
                     println!("Using Oak's lesson data from {date}; --refresh fetches it again");
                     return Ok(file);
                 }
@@ -264,7 +272,7 @@ impl Oak {
             fs::remove_dir_all(&folder)?;
         }
         fs::create_dir_all(&folder)?;
-        let file = folder.join(format!("bulk-{}.zip", today()));
+        let file = folder.join(format!("bulk-{}.zip", date(days_now())));
         fs::rename(&part, &file)?;
         Ok(file)
     }
@@ -289,13 +297,14 @@ impl Oak {
     }
 
     /// Oak's licence check. It leaves out lessons it does not know.
-    fn licences(&self, lessons: &[Listed]) -> Result<BTreeMap<String, String>> {
-        if lessons.is_empty() {
-            return Ok(BTreeMap::new());
-        }
+    fn licences(&self, ids: &[&str]) -> Result<BTreeMap<String, String>> {
         let path = "/v1/lessons/check-restricted";
-        let ids: Vec<&str> = lessons.iter().map(|l| l.id.as_str()).collect();
-        parse(&mut self.ask(path, Some(&serde_json::json!({ "lessonSlugs": ids })))?, path)
+        let mut all = BTreeMap::new();
+        for ids in ids.chunks(CHECK) {
+            let json = serde_json::json!({ "lessonSlugs": ids });
+            all.extend(parse::<BTreeMap<_, _>>(&mut self.ask(path, Some(&json))?, path)?);
+        }
+        Ok(all)
     }
 
     /// What `list` learned about a lesson.
@@ -343,13 +352,18 @@ fn save(mut body: Body, to: &Path) -> Result<()> {
     Ok(())
 }
 
-/// The date in UTC, such as 2027-01-31.
-fn today() -> String {
+/// Days since 1 January 1970, in UTC.
+fn days_now() -> u64 {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
-    date(now.as_secs() / 86400)
+    now.as_secs() / 86400
 }
 
-/// The date that many days after 1 January 1970.
+/// Whether a date is at most `MAX_AGE_DAYS` ago. Anything that is no date or in the future is not.
+fn is_fresh(text: &str, today: u64) -> bool {
+    (0..=MAX_AGE_DAYS).any(|age| date(today - age) == text)
+}
+
+/// The date, such as 2027-01-31, that many days after 1 January 1970.
 fn date(mut days: u64) -> String {
     let leap = |y: u64| y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
     let mut year = 1970;
@@ -377,6 +391,15 @@ fn until_reset(headers: &HeaderMap) -> Option<Duration> {
     Some(wait.min(Duration::from_secs(3600)) + Duration::from_millis(500))
 }
 
+/// Why a lesson with this answer of the licence check is refused. Only a clear yes counts.
+fn problem(status: Option<&String>) -> Option<String> {
+    match status.map(String::as_str) {
+        Some("ogl-compatible") => None,
+        Some(s) => Some(format!("Oak marks it as {s} (third-party content)")),
+        None => Some("Oak gives no licence status for it".to_owned()),
+    }
+}
+
 /// Oak explains errors in `data.cause`, for example "blocked for copyright reasons".
 fn explain(status: u16, response: &mut Response<Body>) -> String {
     let body: serde_json::Value = response.body_mut().read_json().unwrap_or_default();
@@ -394,20 +417,16 @@ impl Source for Oak {
         let sequence = self.sequence()?;
         let file = self.bulk(&sequence)?;
         let lessons = bulk::read(&file, &sequence, &self.key_stage)?;
-        let licences = self.stored(&file, "licences", || self.licences(&lessons))?;
+        let ids: Vec<&str> = lessons.iter().map(|l| l.id.as_str()).collect();
+        let licences = self.licences(&ids)?;
         let videos = self.stored(&file, "videos", || self.videos())?;
         let entries = lessons
             .iter()
             .map(|l| {
-                // Only a clear yes counts.
-                let blocked = match licences.get(&l.id).map(String::as_str) {
-                    Some("ogl-compatible") if !l.restricted => None,
-                    Some("ogl-compatible") => {
-                        Some("Oak's bulk file marks it as restricted (third-party content)".to_owned())
-                    }
-                    Some(s) => Some(format!("Oak marks it as {s} (third-party content)")),
-                    None => Some("Oak gives no licence status for it".to_owned()),
-                };
+                let blocked = problem(licences.get(&l.id)).or_else(|| {
+                    let reason = "Oak's bulk file marks it as restricted (third-party content)";
+                    l.restricted.then(|| reason.to_owned())
+                });
                 Entry {
                     id: l.id.clone(),
                     title: l.title.clone(),
@@ -420,6 +439,11 @@ impl Source for Oak {
         let lessons = lessons.into_iter().map(|l| (l.id.clone(), l)).collect();
         let _ = self.catalogue.set(Catalogue { lessons, videos });
         Ok(entries)
+    }
+
+    fn withdrawn(&self, ids: &[&str]) -> Result<Vec<(String, String)>> {
+        let licences = self.licences(ids)?;
+        Ok(ids.iter().filter_map(|id| Some((id.to_string(), problem(licences.get(*id))?))).collect())
     }
 
     fn lesson(&self, entry: &Entry) -> Result<Lesson> {
@@ -491,7 +515,16 @@ impl Source for Oak {
 
 #[cfg(test)]
 mod tests {
-    use super::date;
+    use super::{date, is_fresh};
+
+    #[test]
+    fn lesson_data_is_used_for_a_week() {
+        let today = 20_819;
+        assert!(is_fresh("2027-01-01", today) && is_fresh("2026-12-25", today));
+        for old in ["2026-12-24", "2025-12-31", "2027-01-02", "", "x"] {
+            assert!(!is_fresh(old, today), "{old}");
+        }
+    }
 
     #[test]
     fn dates_are_right_in_leap_years_too() {
