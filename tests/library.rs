@@ -131,6 +131,12 @@ fn a_batch_survives_bad_lessons_and_continues_where_it_stopped() {
     fs::write(folder.join(RECORD), serde_json::to_vec(&old).unwrap()).unwrap();
     assert_eq!(onebar::library::add_listening(&library).unwrap(), 1);
     assert_eq!(onebar::library::add_listening(&library).unwrap(), 0);
+    // A damaged one does not hide the lesson, and is made again.
+    fs::remove_file(folder.join("sound.mp4")).unwrap();
+    let left = onebar::library::records(&library).unwrap();
+    assert!(left.iter().any(|(f, r)| *f == folder && r.listen.is_none()));
+    assert_eq!(onebar::library::add_listening(&library).unwrap(), 1);
+    assert!(folder.join("sound.mp4").is_file());
     // Nothing half-finished stays behind, and nothing was written outside the library.
     let mut names: Vec<_> = fs::read_dir(library.join("fake"))
         .unwrap()

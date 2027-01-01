@@ -99,14 +99,15 @@ pub fn records(library: &Path) -> Result<Vec<(PathBuf, Record)>> {
     Ok(found)
 }
 
-/// A lesson counts as finished only if its files are complete.
+/// A lesson counts as finished only if its videos are complete. Incomplete files for listening are left out,
+/// and `onebar listen` makes them again.
 fn finished(folder: &Path) -> Option<Record> {
-    let record: Record = serde_json::from_slice(&fs::read(folder.join(RECORD)).ok()?).ok()?;
+    let mut record: Record = serde_json::from_slice(&fs::read(folder.join(RECORD)).ok()?).ok()?;
     let complete = |f: &VideoFile| {
         fs::metadata(folder.join(&f.name)).is_ok_and(|on_disk| on_disk.len() == f.bytes)
     };
-    let listen = record.listen.iter().flat_map(Listen::files).all(complete);
-    (!record.files.is_empty() && record.files.iter().all(complete) && listen).then_some(record)
+    record.listen = record.listen.filter(|l| l.files().all(complete));
+    (!record.files.is_empty() && record.files.iter().all(complete)).then_some(record)
 }
 
 /// Adds the files for listening to lessons that were converted without them. Returns how many got them.
