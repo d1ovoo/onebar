@@ -19,7 +19,7 @@ concurrency:
 env:
   # A finished `onebar site` folder, kept in a release so that no videos are in the repository.
   DEMO_URL: https://github.com/d1ovoo/onebar/releases/download/demo-2/onebar-demo.zip
-  DEMO_SHA256: 860edea668ca4abab50b2686419bfd8cfe4bd6c2f750f041b152b2dc1fb09e02
+  DEMO_SHA256: 7e01d2f270abc57d7140ed7f19f15e4ee699659ed0904c3dcb2a40d4106cc736
 
 jobs:
   build:
