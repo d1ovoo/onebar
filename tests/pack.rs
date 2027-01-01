@@ -1,0 +1,129 @@
+//! Packs made from a small made-up library.
+
+use clap::Parser;
+use onebar::library::{Record, CAPTIONS, RECORD};
+use onebar::pack::{build, Choice, Pack, Video};
+use onebar::produce::VideoFile;
+use onebar::source::Lesson;
+use std::fs;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+
+#[derive(Parser)]
+struct Cli {
+    #[command(flatten)]
+    choice: Choice,
+}
+
+fn choice(args: &[&str]) -> Choice {
+    Cli::parse_from([&["pack"], args].concat()).choice
+}
+
+fn add(library: &Path, id: &str, title: &str, year: &str, unit: &str, position: usize) {
+    let dir = library.join("test").join(id);
+    fs::create_dir_all(&dir).unwrap();
+    let mut files = Vec::new();
+    for (name, bytes) in [("small.mp4", 1000), ("lesson.mp4", 3000)] {
+        fs::write(dir.join(name), vec![1; bytes]).unwrap();
+        files.push(VideoFile { name: name.into(), mime: "video/mp4".into(), bytes: bytes as u64 });
+    }
+    fs::write(dir.join(CAPTIONS), "WEBVTT\n\n00:00.000 --> 00:01.000\n50% \"of\" #1\n").unwrap();
+    let lesson = Lesson {
+        id: id.into(),
+        source: "test".into(),
+        title: title.into(),
+        subject: "Maths".into(),
+        years: vec![year.into()],
+        unit: unit.into(),
+        source_url: "https://example.org/lesson".into(),
+        licence: "CC BY 4.0".into(),
+        licence_url: "https://example.org/licence".into(),
+        attribution: format!("By {id}"),
+        third_party: vec![],
+        guidance: vec![],
+    };
+    let record = Record {
+        lesson, position, files, original_bytes: 9, duration_s: 600.0, captions: true, work_s: 1.0,
+    };
+    fs::write(dir.join(RECORD), serde_json::to_vec(&record).unwrap()).unwrap();
+}
+
+/// A library with three lessons in two units, and a folder for packs.
+fn library(name: &str) -> (PathBuf, PathBuf) {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let _ = fs::remove_dir_all(&dir);
+    let library = dir.join("lessons");
+    add(&library, "a", "Second: caf\u{e9}?", "7", "Area & more", 2);
+    add(&library, "b", "First", "7", "Area & more", 1);
+    add(&library, "c", "Circles", "10", "Circles", 3);
+    (library, dir.join("packs"))
+}
+
+fn make(name: &str, args: &[&str]) -> Pack {
+    let (library, out) = library(name);
+    build(&library, &out, None, &choice(args), true).unwrap()
+}
+
+#[test]
+fn a_unit_is_complete_and_needs_no_server() {
+    let p = make("pack-unit", &["--unit", "area more"]);
+    assert_eq!(p.lessons, 2);
+    assert!(p.folder.ends_with("area-more"));
+    // File managers show the lessons in teaching order.
+    let videos = p.folder.join("videos/maths-year-7-area-more");
+    for (name, bytes) in [("01-first.mp4", 3000), ("02-second-caf.mp4", 3000)] {
+        assert_eq!(fs::metadata(videos.join(name)).unwrap().len(), bytes);
+    }
+    assert_eq!(fs::read_dir(&videos).unwrap().count(), 2, "only the chosen kind of video");
+    let html = fs::read_to_string(p.folder.join("l/test-b.html")).unwrap();
+    assert!(html.contains("src=\"../videos/maths-year-7-area-more/01-first.mp4\""));
+    assert!(html.contains("src=\"data:text/vtt,WEBVTT%0A%0A00:00.000 --%3E 00:01.000%0A50%25 %22of%22 %231%0A\""), "{html}");
+    assert!(html.contains("cannot open the pages") && html.contains("By b"));
+    assert!(!html.contains("saved.html") && !html.contains("id=\"save\""), "nothing that needs a server");
+    assert!(!p.folder.join("sw.js").exists());
+    assert!(!p.folder.join("l/test-c.html").exists());
+    let readme = fs::read_to_string(p.folder.join("READ ME FIRST.txt")).unwrap();
+    assert!(readme.contains("By a") && readme.contains("CC BY 4.0") && !readme.contains("By c"));
+}
+
+#[test]
+fn the_zip_has_the_same_files() {
+    let p = make("pack-zip", &["--year", "7", "--video", "both"]);
+    let (path, bytes) = p.zip.unwrap();
+    assert_eq!(fs::metadata(&path).unwrap().len(), bytes);
+    let mut zip = zip::ZipArchive::new(fs::File::open(&path).unwrap()).unwrap();
+    let mut videos = 0;
+    for i in 0..zip.len() {
+        let mut f = zip.by_index(i).unwrap();
+        let name = f.name().unwrap().into_owned();
+        let inside = name.strip_prefix("year-7/").expect("everything is in one folder");
+        let mut data = Vec::new();
+        f.read_to_end(&mut data).unwrap();
+        assert_eq!(data, fs::read(p.folder.join(inside)).unwrap(), "{name}");
+        if name.ends_with(".mp4") {
+            videos += 1;
+            assert_eq!(f.compression(), zip::CompressionMethod::Stored);
+        }
+    }
+    assert_eq!(videos, 4);
+    assert!(!path.with_extension("zip.part").exists());
+}
+
+#[test]
+fn a_wrong_choice_names_the_units() {
+    let (library, out) = library("pack-wrong");
+    let error = build(&library, &out, None, &choice(&["--unit", "Algebra"]), true).unwrap_err().to_string();
+    assert!(error.contains("Maths, year 10: Circles") && error.contains("Area & more"), "{error}");
+    assert!(!out.exists());
+}
+
+#[test]
+fn one_kind_of_video_is_enough() {
+    let (library, out) = library("pack-kind");
+    let only = Choice { video: Video::Small, only: vec!["c".into()], ..Choice::default() };
+    let p = build(&library, &out, Some("For Ana / Tom"), &only, false).unwrap();
+    assert!(p.zip.is_none() && p.folder.ends_with("for-ana-tom"));
+    assert_eq!(fs::metadata(p.folder.join("videos/maths-year-10-circles/01-circles.mp4")).unwrap().len(), 1000);
+    // Converted lessons stay as they are.
+    assert_eq!(fs::metadata(library.join("test/c/lesson.mp4")).unwrap().len(), 3000);
+}
