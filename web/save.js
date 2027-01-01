@@ -93,7 +93,15 @@ window.onebarSave = function (app) {
     var links = [].slice.call(box.nextSibling.getElementsByTagName('a'));
     var working = false, paused = false, gone = 0;
     function missing() {
-      return Promise.all(links.map(function (a) { return cache.match(a.href); })).then(function (found) {
+      return Promise.all(links.map(function (a) {
+        return cache.match(a.href).then(function (r) {
+          // Everything that can be saved has the voice, but not everything has the video.
+          return r && (ways && ways.value || r.text().then(function (html) {
+            var videos = [].slice.call(new DOMParser().parseFromString(html, 'text/html').querySelectorAll('#video source'));
+            return Promise.all(videos.map(function (v) { return cache.match(new URL(v.getAttribute('src'), a.href).href); }));
+          }).then(function (have) { return have.some(Boolean); }));
+        });
+      })).then(function (found) {
         return links.filter(function (a, i) { return !found[i]; });
       });
     }
@@ -105,7 +113,7 @@ window.onebarSave = function (app) {
       return missing().then(function (todo) {
         button.hidden = !todo.length;
         button.disabled = false;
-        if (ways) { ways.hidden = !todo.length; ways.disabled = false; }
+        if (ways) { ways.hidden = !todo.length && !ways.value; ways.disabled = false; }
         var left = todo.reduce(function (sum, a) { return sum + size(a); }, 0);
         button.textContent = (todo.length < links.length ? 'Save the other ' : 'Save all ') + todo.length +
           (todo.length === 1 ? ' lesson (' : ' lessons (') + app.mb(left * 1e6) + ' MB)';
