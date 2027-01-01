@@ -25,7 +25,7 @@ self.addEventListener('fetch', function (e) {
 
 function page(request, url) {
   var plain = url.origin + url.pathname.replace(/\/$/, '/index.html');
-  if (/\/(quiz|save|questions|update)\.js$|\/q\d+\.webp$/.test(plain)) return quiz(request, plain);
+  if (/\/(quiz|save|questions|update)\.js$|\/q\d+\.(webp|jpg)$/.test(plain)) return quiz(request, plain);
   if (/\.vtt$/.test(plain)) plain += url.search; // the version
   // The newest version first, then the copy that came with a saved lesson.
   return caches.open(CORE).then(function (c) { return c.match(plain); }).then(function (hit) {

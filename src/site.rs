@@ -370,11 +370,18 @@ fn lesson_page(
         mb(small), mb(standard), minutes(r.duration_s), mb(standard)
     );
     if let Some((q, version)) = quiz {
-        let bytes = PLAYER.len() + q.script().len();
-        let bytes = bytes as u64 + q.images.iter().map(|i| i.bytes).sum::<u64>();
+        let script = (PLAYER.len() + q.script().len()) as u64;
+        let bytes = script + q.images.iter().map(|i| i.bytes).sum::<u64>();
+        // Only if there are copies of the pictures for browsers without WebP: the size with those.
+        let jpeg = script + q.images.iter().map(|i| i.jpeg).sum::<u64>();
+        let jpeg = if q.jpegs() && !q.images.is_empty() {
+            format!(" data-jpeg=\"{}\"", jpeg.div_ceil(1000))
+        } else {
+            String::new()
+        };
         let _ = write!(
             b,
-            "<div id=\"quiz\" data-media=\"../{}\" data-pictures=\"{}\" data-version=\"{version}\" hidden><p><button>Open the quiz \
+            "<div id=\"quiz\" data-media=\"../{}\" data-pictures=\"{}\" data-version=\"{version}\"{jpeg} hidden><p><button>Open the quiz \
              ({} question{}, {} KB)</button></p></div>",
             at.quiz, q.images.len(), q.questions(), if q.questions() == 1 { "" } else { "s" }, bytes.div_ceil(1000)
         );
@@ -463,10 +470,10 @@ pub(crate) fn write(found: &[(PathBuf, Record)], out: &Path, pack: bool) -> Resu
             let to = out.join(&at.quiz);
             fs::create_dir_all(&to)?;
             let script = q.script();
-            let pictures = q.images.iter().map(|i| fs::read(folder.join(&i.file)));
+            let pictures = q.pictures().into_iter().map(|f| fs::read(folder.join(f)));
             quiz_version = version((&script, pictures.collect::<std::io::Result<Vec<_>>>()?));
-            for image in &q.images {
-                link_file(&folder.join(&image.file), &to.join(&image.file))?;
+            for picture in q.pictures() {
+                link_file(&folder.join(&picture), &to.join(&picture))?;
             }
             fs::write(to.join(QUESTIONS), script)?;
             fs::write(out.join("quiz.js"), short(PLAYER))?;

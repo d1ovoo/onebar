@@ -499,6 +499,10 @@ fn quizzes_are_kept_small_with_their_pictures_and_credits() {
     let image = &quiz.images[0];
     assert_eq!((image.w, image.h, image.credit.as_str()), (480, 320, "Shape by B, CC BY 2.0"));
     assert!(std::fs::read(dir.join("q1.webp")).unwrap().starts_with(b"RIFF"));
+    let jpeg = std::fs::read(dir.join("q1.jpg")).unwrap();
+    assert!(jpeg.starts_with(b"\xff\xd8") && jpeg.len() as u64 == image.jpeg);
+    let size = onebar::media::probe(&dir.join("q1.jpg")).unwrap();
+    assert_eq!((size.width, size.height), (480, 320));
     let reasons = ["unknown question type", "does not allow changed copies", "missing at Oak", "no right answer"];
     assert_eq!(quiz.skipped.len(), 4);
     for (skipped, reason) in quiz.skipped.iter().zip(reasons) {

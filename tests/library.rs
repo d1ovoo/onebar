@@ -67,7 +67,8 @@ impl Source for Fake {
         Ok((e.id == "good-1").then(|| "WEBVTT\n".to_owned()))
     }
 
-    fn quiz(&self, _: &Entry, _: &Path) -> anyhow::Result<Option<Quiz>> {
+    fn quiz(&self, _: &Entry, folder: &Path) -> anyhow::Result<Option<Quiz>> {
+        fs::write(folder.join("q1.webp"), "new picture")?;
         anyhow::ensure!(self.quiz_works.load(Ordering::Relaxed), "no internet");
         let question = Question { ask: "1 + 1?".into(), image: None, answer: Answer::Short(vec!["2".into()]) };
         let skipped = vec!["too strange: Why?".into()];
@@ -157,4 +158,19 @@ fn a_batch_survives_bad_lessons_and_continues_where_it_stopped() {
     fs::write(folder.join(QUIZ), "{\"exit\":[").unwrap();
     run(&source, &library, &batch).unwrap();
     assert_eq!(Quiz::read(&folder).unwrap().exit.len(), 1, "a damaged quiz is fetched again");
+    // So is one from before there were JPEG copies, which stays until then.
+    fs::write(folder.join("q1.webp"), "picture").unwrap();
+    let old = r#"{"starter":[],"exit":[],"points":[],"mistakes":[],"images":[{"file":"q1.webp","w":9,"h":9,"bytes":7}]}"#;
+    fs::write(folder.join(QUIZ), old).unwrap();
+    assert!(Quiz::read(&folder).is_some_and(|q| !q.jpegs()));
+    source.quiz_works.store(false, Ordering::Relaxed);
+    run(&source, &library, &batch).unwrap();
+    assert!(Quiz::read(&folder).is_some_and(|q| q.exit.is_empty()));
+    assert_eq!(fs::read_to_string(folder.join("q1.webp")).unwrap(), "picture", "the old quiz keeps its pictures");
+    // An interrupted run of an earlier version left this file.
+    fs::write(folder.join("quiz.part"), "{").unwrap();
+    source.quiz_works.store(true, Ordering::Relaxed);
+    run(&source, &library, &batch).unwrap();
+    assert_eq!(Quiz::read(&folder).unwrap().exit.len(), 1);
+    assert!(!folder.join("quiz.new").exists());
 }

@@ -2,6 +2,13 @@
 window.onebarSave = function (app) {
   'use strict';
   var PIECE = app.PIECE, root = document.documentElement.getAttribute('data-root');
+  // Browsers without WebP get the copies of the quiz pictures that they can show.
+  var jpeg, tested = new Promise(function (go) {
+    var test = new Image();
+    test.onload = go;
+    test.onerror = function () { jpeg = true; go(); };
+    test.src = 'data:image/webp;base64,UklGRhoAAABXRUJQVlA4TA4AAAAvAAAAAAcQEf0PRET/Aw==';
+  });
 
   // The file is fetched in pieces, and finished pieces are kept. A broken connection costs at most one
   // piece, not everything that was already paid for. `progress` is called with the bytes that are here,
@@ -57,14 +64,15 @@ window.onebarSave = function (app) {
       if (track) add(track.getAttribute('src'));
       if (quiz) {
         var media = quiz.getAttribute('data-media'), version = '?' + quiz.getAttribute('data-version');
+        var end = jpeg && quiz.getAttribute('data-jpeg') ? '.jpg' : '.webp';
         all.push(root + 'quiz.js');
         add(media + 'questions.js' + version);
-        for (var q = 1; q <= +quiz.getAttribute('data-pictures'); q++) add(media + 'q' + q + '.webp' + version);
+        for (var q = 1; q <= +quiz.getAttribute('data-pictures'); q++) add(media + 'q' + q + end + version);
       }
       return all;
     }
     return video(copy, progress, function () {
-      return fetch(page, { cache: 'no-cache' }).then(function (r) {
+      return tested.then(function () { return fetch(page, { cache: 'no-cache' }); }).then(function (r) {
         if (r.status !== 200) throw new Error('status ' + r.status);
         return r.clone().text().then(function (html) {
           if (versions(html) !== versions(seen.body.innerHTML)) throw new Error('changed');

@@ -19,7 +19,7 @@
     'serviceWorker' in navigator && window.caches && window.fetch && window.Promise;
   if (offline) navigator.serviceWorker.register(root + 'sw.js').catch(function () {});
 
-  var video = id('video');
+  var video = id('video'), quiz = id('quiz'), open = quiz && quiz.getElementsByTagName('button')[0];
   if (video) lesson();
   if (id('saved')) savedList();
   practice();
@@ -42,14 +42,16 @@
 
   // The quiz script costs nothing until somebody opens a quiz or comes back to one.
   function practice() {
-    var quiz = id('quiz'), started;
+    var started, test = new Image(), kb = quiz && quiz.getAttribute('data-jpeg');
+    test.onerror = function () { open.textContent = open.textContent.replace(/\d+ KB/, kb + ' KB'); };
+    if (kb) test.src = 'data:image/webp;base64,UklGRhoAAABXRUJQVlA4TA4AAAAvAAAAAAcQEf0PRET/Aw==';
     try { started = localStorage.getItem('onebar-who'); } catch (e) { return; }
     function load() {
-      script('quiz.js', function () { if (quiz) quiz.getElementsByTagName('button')[0].disabled = false; });
+      script('quiz.js', function () { if (quiz) open.disabled = false; });
     }
     if (quiz) {
       quiz.hidden = false;
-      quiz.getElementsByTagName('button')[0].onclick = function () { this.disabled = true; load(); };
+      open.onclick = function () { this.disabled = true; load(); };
     }
     if (started && (id('review') || (quiz && location.hash === '#review'))) load();
   }

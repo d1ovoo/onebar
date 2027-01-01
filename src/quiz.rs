@@ -1,5 +1,5 @@
 //! Practice questions of a lesson: what a source hands over, how it is kept in the lesson folder
-//! (`quiz.json` and `q1.webp`, `q2.webp`...), and the small script the website loads on request.
+//! (`quiz.json`, and `q1.webp`, `q1.jpg`, `q2.webp`...), and the small script the website loads on request.
 //!
 //! Texts stay as the source wrote them, with `**bold**` and `$$LaTeX$$`. Phones get finished HTML,
 //! because a LaTeX library is larger than a hundred quizzes.
@@ -40,11 +40,18 @@ pub struct Image {
     pub w: u32,
     pub h: u32,
     pub bytes: u64,
+    /// Size of the copy for browsers without WebP. Quizzes from before there were copies have none.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub jpeg: u64,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub alt: String,
     /// Must be shown with the picture.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub credit: String,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -164,7 +171,7 @@ impl Quiz {
             }
             out
         };
-        let data = json!({
+        let mut data = json!({
             "s": self.starter.iter().map(one).collect::<Vec<_>>(),
             "e": self.exit.iter().map(one).collect::<Vec<_>>(),
             "n": notes.into_iter().map(|n| n.1).collect::<Vec<_>>(),
@@ -173,15 +180,29 @@ impl Quiz {
                 credit => json!([i.file, i.w, i.h, i.alt, i.bytes, credit]),
             }).collect::<Vec<_>>(),
         });
+        if self.jpegs() && !self.images.is_empty() {
+            data["j"] = json!(1);
+        }
         // Old browsers end the line at these two characters, even inside a text.
         let data = data.to_string().replace('\u{2028}', "\\u2028").replace('\u{2029}', "\\u2029");
         format!("onebarQuiz.data({data})")
     }
 
+    /// Whether browsers without WebP can show every picture.
+    pub fn jpegs(&self) -> bool {
+        self.images.iter().all(|i| i.jpeg > 0)
+    }
+
+    /// The files of all pictures.
+    pub fn pictures(&self) -> Vec<String> {
+        let copies = self.images.iter().filter(|_| self.jpegs()).map(|i| i.file.replace(".webp", ".jpg"));
+        self.images.iter().map(|i| i.file.clone()).chain(copies).collect()
+    }
+
     /// Checks that all files are there.
     pub fn read(folder: &Path) -> Option<Self> {
         let quiz: Self = serde_json::from_slice(&std::fs::read(folder.join(QUIZ)).ok()?).ok()?;
-        quiz.images.iter().all(|i| folder.join(&i.file).is_file()).then_some(quiz)
+        quiz.pictures().iter().all(|f| folder.join(f).is_file()).then_some(quiz)
     }
 }
 

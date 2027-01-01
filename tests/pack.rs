@@ -154,7 +154,8 @@ fn quizzes_come_along_without_mixing_up_their_pictures() {
     for (id, picture) in [("a", 1), ("b", 2)] {
         let folder = library.join("test").join(id);
         fs::write(folder.join("q1.webp"), [picture; 50]).unwrap();
-        let image = Image { file: "q1.webp".into(), w: 9, h: 9, bytes: 50, alt: String::new(), credit: String::new() };
+        fs::write(folder.join("q1.jpg"), [picture; 70]).unwrap();
+        let image = Image { file: "q1.webp".into(), w: 9, h: 9, bytes: 50, jpeg: 70, alt: String::new(), credit: String::new() };
         let question = Question { ask: "?".into(), image: Some(0), answer: Answer::Short(vec!["yes".into()]) };
         let quiz = Quiz { exit: vec![question], images: vec![image], ..Quiz::default() };
         fs::write(folder.join(QUIZ), serde_json::to_vec(&quiz).unwrap()).unwrap();
@@ -164,6 +165,7 @@ fn quizzes_come_along_without_mixing_up_their_pictures() {
         let page = fs::read_to_string(p.folder.join(format!("l/test-{id}.html"))).unwrap();
         assert!(page.contains(&format!("data-media=\"../quiz/test-{id}/\"")), "{page}");
         assert_eq!(fs::read(p.folder.join(format!("quiz/test-{id}/q1.webp"))).unwrap(), [picture; 50]);
+        assert_eq!(fs::read(p.folder.join(format!("quiz/test-{id}/q1.jpg"))).unwrap(), [picture; 70]);
         assert!(p.folder.join(format!("quiz/test-{id}/questions.js")).is_file());
     }
     assert!(p.folder.join("quiz.js").is_file());

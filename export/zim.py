@@ -15,7 +15,7 @@ import zlib
 from libzim.writer import Compression, Creator, FileProvider, Hint, Item, StringProvider
 
 TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".mp4": "video/mp4",
-         ".webp": "image/webp"}
+         ".webp": "image/webp", ".jpg": "image/jpeg"}
 
 
 def icon(size=48):
