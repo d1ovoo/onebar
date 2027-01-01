@@ -125,27 +125,26 @@ pub fn run(source: &dyn Source, library: &Path, batch: &Batch) -> Result<Summary
     let mut summary = Summary::default();
     let mut todo = Vec::new();
     for (position, entry) in source.list()?.into_iter().enumerate() {
+        let folder = root.join(&entry.id);
+        let record = safe_id(&entry.id).ok().and_then(|()| finished(&folder));
+        let done = record.is_some();
+        // New lessons or a new order at the source move the finished ones, chosen or not.
+        if let Some(mut record) = record.filter(|r| r.position != position && !batch.dry_run) {
+            record.position = position;
+            let part = folder.join("lesson.part");
+            fs::write(&part, serde_json::to_vec_pretty(&record)?)?;
+            rename(&part, &folder.join(RECORD))?;
+        }
         if !batch.only.is_empty() && !batch.only.contains(&entry.id) {
             continue;
         }
         if let Some(reason) = &entry.blocked {
             summary.refused += 1;
             log("refused.jsonl", &entry, reason.clone())?;
-            continue;
-        }
-        let folder = root.join(&entry.id);
-        match safe_id(&entry.id).ok().and_then(|()| finished(&folder)) {
-            Some(mut record) => {
-                summary.already_done += 1;
-                // New lessons or a new order at the source move the finished ones.
-                if record.position != position && !batch.dry_run {
-                    record.position = position;
-                    let part = folder.join("lesson.part");
-                    fs::write(&part, serde_json::to_vec_pretty(&record)?)?;
-                    rename(&part, &folder.join(RECORD))?;
-                }
-            }
-            None => todo.push((position, entry)),
+        } else if done {
+            summary.already_done += 1;
+        } else {
+            todo.push((position, entry));
         }
     }
     todo.truncate(batch.limit.unwrap_or(usize::MAX));

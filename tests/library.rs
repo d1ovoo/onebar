@@ -122,6 +122,10 @@ fn a_batch_survives_bad_lessons_and_continues_where_it_stopped() {
     let mut moved = done[0].1.clone();
     moved.position = 99;
     fs::write(folder.join(RECORD), serde_json::to_vec(&moved).unwrap()).unwrap();
+    // Lessons that were not chosen get their new place too.
+    let other = Batch { only: vec!["blocked".into()], ..batch.clone() };
+    run(&source, &library, &other).unwrap();
+    assert_eq!(records(&library).unwrap()[0].1.position, 0);
     source.downloads.store(0, Ordering::Relaxed);
     let second = run(&source, &library, &batch).unwrap();
     assert_eq!(second, Summary { converted: 1, already_done: 1, refused: 2, failed: 2 });
