@@ -69,8 +69,9 @@
     if (track) extras.push(track.src);
     var quiz = id('quiz');
     if (quiz) {
-      extras.push(root + 'quiz.js', quiz.getAttribute('data-media') + 'questions.js');
-      for (var q = 1; q <= +quiz.getAttribute('data-pictures'); q++) extras.push(quiz.getAttribute('data-media') + 'q' + q + '.webp');
+      var media = quiz.getAttribute('data-media'), version = '?' + quiz.getAttribute('data-version');
+      extras.push(root + 'quiz.js', media + 'questions.js' + version);
+      for (var q = 1; q <= +quiz.getAttribute('data-pictures'); q++) extras.push(media + 'q' + q + '.webp' + version);
     }
 
     function pieces() {

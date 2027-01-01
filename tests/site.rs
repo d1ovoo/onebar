@@ -146,13 +146,18 @@ fn a_quiz_costs_nothing_until_it_is_opened() {
     site::build(&library, &out).unwrap();
     let with = page("a");
     // One button. Neither the questions nor the script that shows them are on the page.
-    assert!(with.len() - without.len() < 200, "{}", with.len() - without.len());
+    assert!(with.len() - without.len() < 220, "{}", with.len() - without.len());
     assert!(with.contains("(1 question, "), "{with}");
     assert!(!with.contains("quiz.js") && !with.contains("questions.js"));
     assert!(out.join("quiz.js").is_file() && out.join("media/test/a/q1.webp").is_file());
     let script = fs::read_to_string(out.join("media/test/a/questions.js")).unwrap();
     assert!(script.starts_with("onebarQuiz.data({") && !script.contains("</script>"), "{script}");
     assert!(!script.contains('\u{2028}'));
+    // A corrected picture or question gets a new address, because phones keep the old one.
+    let version = |page: &str| page.split("data-version=\"").nth(1).unwrap()[..8].to_owned();
+    fs::write(folder.join("q1.webp"), vec![2; 4000]).unwrap();
+    site::build(&library, &out).unwrap();
+    assert_ne!(version(&page("a")), version(&with));
     // A lesson whose pictures are incomplete is shown without its quiz.
     fs::remove_file(folder.join("q1.webp")).unwrap();
     site::build(&library, &out).unwrap();

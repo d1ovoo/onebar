@@ -238,7 +238,7 @@ fn year_page(subject: &str, year: &Year, lessons: &[&Record]) -> String {
     b
 }
 
-fn lesson_page(r: &Record, captions: Option<&str>, quiz: Option<&Quiz>) -> String {
+fn lesson_page(r: &Record, captions: Option<&str>, quiz: Option<(&Quiz, String)>) -> String {
     let l = &r.lesson;
     let media = format!("../media/{}/{}/", l.source, l.id);
     let mut b = format!("<h1>{}</h1>", esc(&l.title));
@@ -273,12 +273,12 @@ fn lesson_page(r: &Record, captions: Option<&str>, quiz: Option<&Quiz>) -> Strin
          <p><button class=\"plain\">Use the older format ({})</button></p></details>",
         mb(small), mb(standard), minutes(r.duration_s), mb(standard)
     );
-    if let Some(q) = quiz {
+    if let Some((q, version)) = quiz {
         let bytes = PLAYER.len() + q.script().len();
         let bytes = bytes as u64 + q.images.iter().map(|i| i.bytes).sum::<u64>();
         let _ = write!(
             b,
-            "<div id=\"quiz\" data-media=\"{media}\" data-pictures=\"{}\" hidden><p><button>Open the quiz \
+            "<div id=\"quiz\" data-media=\"{media}\" data-pictures=\"{}\" data-version=\"{version}\" hidden><p><button>Open the quiz \
              ({} question{}, {} KB)</button></p></div>",
             q.images.len(), q.questions(), if q.questions() == 1 { "" } else { "s" }, bytes.div_ceil(1000)
         );
@@ -346,9 +346,17 @@ pub fn build(library: &Path, out: &Path) -> Result<usize> {
         fs::create_dir_all(&to)?;
         let captions = r.captions.then(|| fs::read_to_string(folder.join(CAPTIONS))).transpose()?;
         let quiz = Quiz::read(folder).filter(|q| q.questions() > 0);
+        let mut version = DefaultHasher::new();
         if let Some(q) = &quiz {
-            fs::write(to.join(QUESTIONS), q.script())?;
+            let script = q.script();
+            script.hash(&mut version);
+            for image in &q.images {
+                fs::read(folder.join(&image.file))?.hash(&mut version);
+            }
+            fs::write(to.join(QUESTIONS), script)?;
         }
+        // A new address when the quiz changes: phones keep what they have under the old one.
+        let version = format!("{:08x}", version.finish() as u32);
         let names = r.files.iter().map(|f| f.name.as_str());
         let pictures = quiz.iter().flat_map(|q| &q.images).map(|i| i.file.as_str());
         for name in names.chain(captions.is_some().then_some(CAPTIONS)).chain(pictures) {
@@ -362,7 +370,7 @@ pub fn build(library: &Path, out: &Path) -> Result<usize> {
         let back = format!("../s/{}-{}.html", slug(&l.subject), slug(&year.1));
         let html = page(
             "../", &l.title, Some(cover(&l.subject)), Some((&back, &l.subject)),
-            &lesson_page(r, captions.as_deref(), quiz.as_ref()),
+            &lesson_page(r, captions.as_deref(), quiz.as_ref().map(|q| (q, version))),
         );
         fs::write(out.join("l").join(format!("{}.html", address(r))), html)?;
     }

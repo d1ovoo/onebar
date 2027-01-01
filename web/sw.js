@@ -38,14 +38,17 @@ function page(request, url) {
 }
 
 // What a student has seen of a quiz is kept, so that reviews need no internet. The quiz script is
-// replaced together with the rest of the site, questions and pictures are not fetched twice.
+// replaced together with the rest of the site. Questions and pictures have their version in the
+// address, so they are not fetched twice and a corrected quiz replaces the old one.
 function quiz(request, plain) {
-  var script = /\/quiz\.js$/.test(plain);
-  function kept() { return caches.match(plain); }
+  var script = /\/quiz\.js$/.test(plain), key = script ? plain : request.url;
+  function kept() { return caches.match(key); }
   return (script ? caches.open(CORE).then(function (c) { return c.match(plain); }) : kept()).then(function (hit) {
     return hit || fetch(request).then(function (r) {
       var copy = r.clone();
-      if (r.status === 200) caches.open(script ? CORE : 'quiz').then(function (c) { return c.put(plain, copy); }).catch(function () {});
+      if (r.status === 200) caches.open(script ? CORE : 'quiz').then(function (c) {
+        return c.delete(plain, { ignoreSearch: true }).then(function () { return c.put(key, copy); });
+      }).catch(function () {});
       return r;
     }).catch(function (error) {
       return kept().then(function (old) { if (old) return old; throw error; });

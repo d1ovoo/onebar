@@ -123,6 +123,7 @@
   doc.getElementsByTagName('head')[0].appendChild(style);
 
   var panel = doc.getElementById('quiz'), review = doc.getElementById('review');
+  var media = panel && panel.getAttribute('data-media'), version = panel && '?' + panel.getAttribute('data-version');
 
   function home() {
     var all = cards(), day = today(), lessons = [], total = 0, next = Infinity, n = 0;
@@ -151,7 +152,6 @@
   }
 
   function lesson(data) {
-    var media = panel.getAttribute('data-media');
     var key = location.pathname.replace(/^.*\//, '').replace(/\.html$/, '');
     var heading = doc.getElementsByTagName('h1')[0].textContent;
     var every = data.s.concat(data.e), known = {};
@@ -190,7 +190,7 @@
     function picture(n) {
       var i = data.i[n], box = el('div'), img = el('img');
       img.width = i[1]; img.height = i[2]; img.alt = i[3];
-      img.src = media + i[0];
+      img.src = media + i[0] + version;
       put(box, img);
       if (i[4]) put(box, text('small', i[4]));
       return box;
@@ -353,12 +353,12 @@
   window.onebarQuiz = { data: lesson, same: same, move: move, due: due, name: name };
   if (review) home();
   if (panel) {
-    // The page itself is kept too, so that a review works without internet.
-    if (window.caches) caches.match(location.href.split(/[?#]/)[0]).then(function (have) {
+    var questions = el('script');
+    questions.src = media + 'questions.js' + version;
+    // The page itself is kept together with its questions, so that a review works without internet.
+    if (window.caches) caches.match(questions.src).then(function (have) {
       if (!have) return caches.open('quiz').then(function (c) { return c.add(location.href.split(/[?#]/)[0]); });
     }).catch(function () {});
-    var questions = el('script');
-    questions.src = panel.getAttribute('data-media') + 'questions.js';
     questions.onerror = function () { panel.innerHTML = ''; put(panel, text('p', 'The quiz did not load. Check the connection and open this page again.', 'note')); };
     doc.body.appendChild(questions);
   }
