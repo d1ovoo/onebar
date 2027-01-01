@@ -2,7 +2,7 @@
 // phones that have something saved or have opened a quiz.
 (function () {
   'use strict';
-  var doc = document, here = location.href.split(/[?#]/)[0], DAY = 864e5, CHECKED = 'onebar-checked', saved;
+  var doc = document, player = new URL('quiz.js', doc.currentScript.src).href, here = location.href.split(/[?#]/)[0], DAY = 864e5, CHECKED = 'onebar-checked', saved;
 
   function parse(html) { return new DOMParser().parseFromString(html, 'text/html'); }
   function all(list, job) { return Promise.all(Array.prototype.map.call(list, job)); }
@@ -50,6 +50,12 @@
             if (r.status !== 200 || /html/.test(r.headers.get('Content-Type'))) throw new Error('missing');
             return saved.put(file, r);
           });
+        });
+      }).then(function () {
+        // A lesson saved without a quiz has nothing to show a new one with.
+        return page.getElementById('quiz') && fetch(player, { cache: 'no-cache' }).then(function (r) {
+          if (r.status !== 200) throw new Error('missing');
+          return saved.put(player, r);
         });
       }).then(function () { return saved.match(url); }).then(function (still) {
         // The student may have removed the lesson in the meantime.
