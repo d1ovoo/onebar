@@ -10,6 +10,7 @@ import html
 import pathlib
 import re
 import struct
+import tempfile
 import zlib
 
 from libzim.writer import Compression, Creator, FileProvider, Hint, Item, StringProvider
@@ -72,8 +73,8 @@ def main():
     if not (a.pack / "index.html").is_file():
         p.error(f"{a.pack} is not a pack")
     # The old file stays until the new one is complete.
-    part = a.zim.with_suffix(".part.zim")
-    part.unlink(missing_ok=True)
+    folder = tempfile.TemporaryDirectory(dir=a.zim.parent, prefix=".onebar-")
+    part = pathlib.Path(folder.name) / a.zim.name
     files = sorted(f for f in a.pack.rglob("*") if f.suffix in TYPES)
     with Creator(part).config_indexing(True, a.language).config_compression(Compression.zstd) as zim:
         zim.set_mainpath("index.html")
@@ -87,6 +88,7 @@ def main():
         for f in files:
             zim.add_item(Entry(a.pack, f))
     part.replace(a.zim)
+    folder.cleanup()
     print(f"{a.zim}: {len(files)} files, {a.zim.stat().st_size / 1e6:.1f} MB")
 
 
