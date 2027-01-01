@@ -183,7 +183,7 @@ fn answers_and_review_dates() {
          ['\u22125', '-5', 2], ['54\u00b0', '54', 2], ['photosynthesys', 'photosynthesis', 1], ['freind', 'friend', 1],
          ['cat', 'car', 0], ['1001', '1000', 0], ['4', '5', 0], ['1/2', '1/3', 0], ['evaporation', 'condensation', 0]
         ].forEach(function (t) { assert.strictEqual(q.same(t[0], ['zzz', t[1]]), t[2], t[0]); });
-        var one = ['q1.webp', 9, 9, 'one'], two = ['q2.webp', 9, 9, 'two'];
+        var one = ['q1.webp', 9, 9, '', 500], two = ['q2.webp', 9, 9, '', 600];
         function name(right, picture, pictures) { return q.name({ q: 'a', c: ['x', [1, 'y']], r: [right], i: picture }, pictures); }
         assert.notStrictEqual(name(0, 0, [one, two]), name(1, 0, [one, two]));
         assert.notStrictEqual(name(0, 0, [one, two]), name(0, 1, [one, two]));

@@ -169,8 +169,8 @@ impl Quiz {
             "e": self.exit.iter().map(one).collect::<Vec<_>>(),
             "n": notes.into_iter().map(|n| n.1).collect::<Vec<_>>(),
             "i": self.images.iter().map(|i| match i.credit.as_str() {
-                "" => json!([i.file, i.w, i.h, i.alt]),
-                credit => json!([i.file, i.w, i.h, i.alt, credit]),
+                "" => json!([i.file, i.w, i.h, i.alt, i.bytes]),
+                credit => json!([i.file, i.w, i.h, i.alt, i.bytes, credit]),
             }).collect::<Vec<_>>(),
         });
         // Old browsers end the line at these two characters, even inside a text.

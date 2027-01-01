@@ -45,9 +45,9 @@
     return (a.length < 2 && b.length < 2) || (a.length === 2 && b === a.charAt(1) + a.charAt(0));
   }
   // Names a question by its content, so that progress survives when other questions change.
-  // So pictures count by size and description, not by their place in the list.
+  // So pictures count by size, description and bytes, not by their place in the list.
   function name(q, pictures) {
-    function look(n) { return pictures[n].slice(1, 4); }
+    function look(n) { return pictures[n].slice(1, 5); }
     var c = q.c && q.c.map(function (o) { return typeof o === 'string' ? o : [look(o[0]), o[1]]; });
     var s = q.q + JSON.stringify([c || q.s || q.m || q.o, q.r, q.i === undefined ? 0 : look(q.i)]), h = 5381;
     for (var i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0;
@@ -195,7 +195,7 @@
       img.width = i[1]; img.height = i[2]; img.alt = i[3];
       img.src = media + i[0] + version;
       put(box, img);
-      if (i[4]) put(box, text('small', i[4]));
+      if (i[5]) put(box, text('small', i[5]));
       return box;
     }
     function note(n) {
