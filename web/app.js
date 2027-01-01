@@ -136,9 +136,17 @@
         if (whole.size !== total) throw new Error('incomplete');
         return cache.put(file.src, new Response(whole, { headers: { 'Content-Type': 'video/mp4', 'Content-Length': total } }));
       }).then(function () {
-        return cache.addAll(extras);
-      }).then(function () {
-        return cache.add(page); // last: a saved page means that everything is there
+        return fetch(page);
+      }).then(function (r) {
+        if (r.status !== 200) throw new Error('status ' + r.status);
+        return r.clone().text().then(function (html) {
+          // This tab can be older than the page, and then knows other quiz files.
+          var now = /data-version="(\w+)"/.exec(html);
+          if ((now ? now[1] : null) !== (quiz ? quiz.getAttribute('data-version') : null)) throw new Error('changed');
+          return cache.addAll(extras);
+        }).then(function () {
+          return cache.put(page, r); // last: a saved page means that everything is there
+        });
       }).then(function () { return drop(true); }).then(function () {
         working = false;
         refresh();
@@ -148,6 +156,7 @@
         wait(50).then(function () {
           state.textContent = e.name === 'QuotaExceededError'
             ? 'There is not enough free space on this phone. Remove a saved lesson or delete some files, then continue.'
+            : e.message === 'changed' ? 'This lesson has changed. Open this page again, then continue.'
             : 'The connection stopped. What was already saved is kept.';
         });
       });
