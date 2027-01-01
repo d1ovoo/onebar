@@ -258,15 +258,24 @@ pub fn run(source: &dyn Source, library: &Path, batch: &Batch) -> Result<Summary
 
 /// A lesson is useful without its quiz, so problems here never stop it. The next run tries again.
 fn add_quiz(source: &dyn Source, entry: &Entry, folder: &Path) {
-    let result = source.quiz(entry, folder).and_then(|quiz| {
-        if let Some(q) = quiz {
-            // Written last: it means that all pictures are there.
-            let part = folder.join("quiz.part");
-            fs::write(&part, serde_json::to_vec(&q)?)?;
-            rename(&part, &folder.join(QUIZ))?;
+    // Apart from an older quiz, whose pictures have the same names.
+    let new = folder.join("quiz.part");
+    let add = || -> Result<()> {
+        let _ = fs::remove_dir_all(&new);
+        fs::create_dir(&new)?;
+        let Some(quiz) = source.quiz(entry, &new)? else { return Ok(()) };
+        fs::write(new.join(QUIZ), serde_json::to_vec(&quiz)?)?;
+        if folder.join(QUIZ).exists() {
+            fs::remove_file(folder.join(QUIZ))?;
         }
-        Ok(())
-    });
+        for picture in quiz.pictures() {
+            rename(&new.join(&picture), &folder.join(&picture))?;
+        }
+        // Last: it means that all pictures are there.
+        rename(&new.join(QUIZ), &folder.join(QUIZ))
+    };
+    let result = add();
+    let _ = fs::remove_dir_all(&new);
     if let Err(e) = result {
         println!("{}: no quiz yet, {e:#}", entry.id);
     }
