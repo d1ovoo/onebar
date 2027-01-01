@@ -2,24 +2,29 @@
 // phones that have something saved or have opened a quiz.
 (function () {
   'use strict';
-  var doc = document, player = new URL('quiz.js', doc.currentScript.src).href, here = location.href.split(/[?#]/)[0], DAY = 864e5, CHECKED = 'onebar-checked', saved;
+  var doc = document, player = new URL('quiz.js', doc.currentScript.src).href, here = location.href.split(/[?#]/)[0], DAY = 864e5, CHECKED = 'onebar-checked', saved, jpeg;
 
   function parse(html) { return new DOMParser().parseFromString(html, 'text/html'); }
   function all(list, job) { return Promise.all(Array.prototype.map.call(list, job)); }
   function sources(page) { return page.querySelectorAll('#video source'); }
   // Everything small that a lesson page needs. A changed file has a new address there.
-  function files(page, url) {
+  // What may stay on the phone includes the pictures in the other format, from before it learned WebP.
+  function files(page, url, stay) {
     var list = [], track = page.querySelector('track'), quiz = page.getElementById('quiz');
     function add(path) { list.push(new URL(path, url).href); }
     if (track) add(track.getAttribute('src'));
     if (quiz) {
       var media = quiz.getAttribute('data-media'), version = '?' + quiz.getAttribute('data-version');
       add(media + 'questions.js' + version);
-      for (var q = 1; q <= +quiz.getAttribute('data-pictures'); q++) add(media + 'q' + q + '.webp' + version);
+      var copy = jpeg && quiz.getAttribute('data-jpeg');
+      for (var q = 1; q <= +quiz.getAttribute('data-pictures'); q++) {
+        if (stay || !copy) add(media + 'q' + q + '.webp' + version);
+        if (stay || copy) add(media + 'q' + q + '.jpg' + version);
+      }
     }
     return list;
   }
-  function open() { return files(doc, here); } // this tab may still show an older page
+  function open() { return files(doc, here, true); } // this tab may still show an older page
   function length(response) { return +response.headers.get('Content-Length'); }
 
   // Gives the page as it is on the website now, or nothing if that is not known.
@@ -68,7 +73,7 @@
         });
       }).then(function () {
         // A lesson saved without a quiz has nothing to show a new one with.
-        return page.getElementById('quiz') && fetch(player, { cache: 'no-cache' }).then(function (r) {
+        return page.getElementById('quiz') && fetch(player, { cache: 'no-store' }).then(function (r) {
           if (r.status !== 200) throw new Error('missing');
           return saved.put(player, r);
         });
@@ -102,7 +107,7 @@
 
   // Deletes the small files of a saved lesson that its page does not name, or all of them.
   function tidy(url, page, removed) {
-    var keep = removed ? [] : files(page, url).concat(open());
+    var keep = removed ? [] : files(page, url, true).concat(open());
     var folder = new URL('.', new URL(sources(page)[0].getAttribute('src'), url)).href;
     return saved.keys().then(function (keys) {
       return all(keys, function (k) {
@@ -127,7 +132,7 @@
           return page && Promise.all([quiz.match(k), saved.match(k.url)]).then(function (found) {
             if (!found[0]) return;
             if (found[1] || !(practised[page[1]] || recent(found[0]))) return quiz.delete(k);
-            return found[0].text().then(function (html) { keep = keep.concat(files(parse(html), k.url)); });
+            return found[0].text().then(function (html) { keep = keep.concat(files(parse(html), k.url, true)); });
           });
         }).then(function () {
           return all(keys, function (k) {
@@ -186,7 +191,12 @@
     }).then(function () { if (!failed) localStorage.setItem(CHECKED, Date.now()); });
   }
 
-  caches.open('saved').then(function (cache) {
+  new Promise(function (go) {
+    var test = new Image();
+    test.onload = go;
+    test.onerror = function () { jpeg = true; go(); };
+    test.src = 'data:image/webp;base64,UklGRhoAAABXRUJQVlA4TA4AAAAvAAAAAAcQEf0PRET/Aw==';
+  }).then(function () { return caches.open('saved'); }).then(function (cache) {
     saved = cache;
     if (!doc.getElementById('video')) return updateAll();
     return update(here).then(function (page) { if (page) offer(page); });

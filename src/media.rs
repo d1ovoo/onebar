@@ -60,13 +60,31 @@ fn ffprobe_json(path: &Path, args: &[&str]) -> Result<Value> {
     Ok(serde_json::from_slice(&out.stdout)?)
 }
 
+/// Puts a picture on white, at most `side` pixels wide and high.
+fn on_white(side: u32) -> String {
+    format!(
+        "[0]format=rgba,split[a][b];[a]drawbox=c=white:t=fill:replace=1[w];[w][b]overlay=format=auto,\
+         scale='min({side},iw)':'min({side},ih)':force_original_aspect_ratio=decrease:flags=lanczos,format=rgb24"
+    )
+}
+
+/// Saves the picture once more for browsers without WebP, in the size that `small_picture` gives it.
+pub fn jpeg_picture(from: &Path, to: &Path, side: u32) -> Result<()> {
+    let filter = on_white(side) + ",scale=out_color_matrix=bt601:out_range=pc,format=yuvj420p";
+    let mut args: Vec<&OsStr> = vec!["-i".as_ref(), from.as_ref()];
+    // As large as other programs make it at quality 70.
+    args.extend(
+        ["-filter_complex", &filter, "-frames:v", "1", "-c:v", "mjpeg", "-huffman", "optimal", "-q:v", "6"]
+            .map(OsStr::new),
+    );
+    args.push(to.as_ref());
+    run(args)
+}
+
 /// Saves a picture as a small WebP on white, at most `side` pixels wide and high. Returns its size.
 /// Drawings are often smaller without loss and photos never are, so both are tried.
 pub fn small_picture(from: &Path, to: &Path, side: u32) -> Result<(u32, u32)> {
-    let filter = format!(
-        "[0]format=rgba,split[a][b];[a]drawbox=c=white:t=fill:replace=1[w];[w][b]overlay=format=auto,\
-         scale='min({side},iw)':'min({side},ih)':force_original_aspect_ratio=decrease:flags=lanczos,format=rgb24"
-    );
+    let filter = on_white(side);
     let other = to.with_extension("lossless.webp");
     for (lossless, quality, file) in [("0", "50", to), ("1", "100", other.as_path())] {
         let mut args: Vec<&OsStr> = vec!["-i".as_ref(), from.as_ref()];

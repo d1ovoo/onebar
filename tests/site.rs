@@ -138,12 +138,12 @@ fn a_quiz_costs_nothing_until_it_is_opened() {
     let folder = library.join("test/a");
     fs::write(folder.join("q1.webp"), vec![1; 4000]).unwrap();
     let image = Image {
-        file: "q1.webp".into(), w: 480, h: 320, bytes: 4000, alt: String::new(), credit: "By <B>".into(),
+        file: "q1.webp".into(), w: 480, h: 320, bytes: 4000, jpeg: 0, alt: String::new(), credit: "By <B>".into(),
     };
     let question = Question {
         ask: "</script>\u{2028}?".into(), image: Some(0), answer: Answer::Short(vec!["yes".into()]),
     };
-    let quiz = Quiz { exit: vec![question], images: vec![image], ..Quiz::default() };
+    let mut quiz = Quiz { exit: vec![question], images: vec![image], ..Quiz::default() };
     fs::write(folder.join(QUIZ), serde_json::to_vec(&quiz).unwrap()).unwrap();
     site::build(&library, &out).unwrap();
     let with = page("a");
@@ -161,8 +161,22 @@ fn a_quiz_costs_nothing_until_it_is_opened() {
     fs::write(folder.join("q1.webp"), vec![2; 4000]).unwrap();
     site::build(&library, &out).unwrap();
     assert_ne!(version(&page("a")), version(&with));
+    // Browsers without WebP get JPEG copies, and are told their size.
+    assert!(!with.contains("data-jpeg") && !script.contains("\"j\":1"));
+    fs::write(folder.join("q1.jpg"), vec![3; 9000]).unwrap();
+    quiz.images[0].jpeg = 9000;
+    fs::write(folder.join(QUIZ), serde_json::to_vec(&quiz).unwrap()).unwrap();
+    site::build(&library, &out).unwrap();
+    let kb = |page: &str, mark: &str| page.split(mark).nth(1).unwrap().split(['"', ' ']).next().unwrap().parse::<u32>().unwrap();
+    assert_eq!(kb(&page("a"), "data-jpeg=\""), kb(&page("a"), "(1 question, ") + 5);
+    assert!(out.join("media/test/a/q1.jpg").is_file());
+    assert!(fs::read_to_string(out.join("media/test/a/questions.js")).unwrap().contains("\"j\":1"));
+    let before = version(&page("a"));
+    fs::write(folder.join("q1.jpg"), vec![4; 9000]).unwrap();
+    site::build(&library, &out).unwrap();
+    assert_ne!(version(&page("a")), before);
     // A lesson whose pictures are incomplete is shown without its quiz.
-    fs::remove_file(folder.join("q1.webp")).unwrap();
+    fs::remove_file(folder.join("q1.jpg")).unwrap();
     site::build(&library, &out).unwrap();
     assert_eq!(page("a"), without);
 }

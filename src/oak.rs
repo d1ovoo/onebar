@@ -435,7 +435,9 @@ impl Import<'_> {
         }
         let file = format!("q{}.webp", self.images.len() + 1);
         let to = self.folder.join(&file);
-        let made = media::small_picture(&original, &to, PICTURE);
+        let jpeg = to.with_extension("jpg");
+        let made = media::small_picture(&original, &to, PICTURE)
+            .and_then(|size| media::jpeg_picture(&original, &jpeg, PICTURE).map(|()| size));
         let _ = fs::remove_file(&original);
         let Ok((w, h)) = made else { return Ok(Err("a picture cannot be read".into())) };
         self.images.push(Image {
@@ -443,6 +445,7 @@ impl Import<'_> {
             w,
             h,
             bytes: fs::metadata(&to)?.len(),
+            jpeg: fs::metadata(&jpeg)?.len(),
             alt: from["alt"].as_str().unwrap_or_default().trim().to_owned(),
             credit: credit.to_owned(),
         });

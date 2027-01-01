@@ -51,7 +51,8 @@ Oak again which lessons may be shared. If a converted lesson no longer may, ther
 ### Quizzes
 
 Lessons from Oak get their starter and exit quiz, with small copies of the pictures. Lessons converted earlier
-get theirs in the next run, without their video being fetched again. Questions that cannot be asked on a phone
+get theirs in the next run, without their video being fetched again. Pictures are kept as WebP, and as
+JPEG for browsers without WebP (iOS 13 and older). Questions that cannot be asked on a phone
 are listed in `quiz-skipped.jsonl`.
 
 The website loads a quiz only when a student opens it, or saves the lesson. Questions come back for review
