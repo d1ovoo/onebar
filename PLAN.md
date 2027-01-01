@@ -253,6 +253,9 @@ complexity, B at about 10% less is not. C has almost no complexity, so even a mo
 - Subject -> year -> topic -> lesson. The size is shown next to every lesson before anything is downloaded.
 - Lessons can be saved for use without internet. The file comes in pieces of 256 KB that are kept, so a
   broken connection does not lose what was already paid for.
+- A saved lesson is compared with the website when it is opened, and all of them once a day from the home page.
+  Changed small files have new addresses, and the page that names them is replaced last, in one step. A changed
+  video is recognised by its size in bytes; `ETag`s also change when a host only copies the same file again.
 - Captions and the lesson as text, if the source has them.
 - Attribution, licence, original link and third-party credits on every lesson page; title, maker and licence
   also inside the video files, for when they are passed on.

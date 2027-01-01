@@ -19,6 +19,7 @@ const CSS: &str = include_str!("../web/style.css");
 const JS: &str = include_str!("../web/app.js");
 const WORKER: &str = include_str!("../web/sw.js");
 const PLAYER: &str = include_str!("../web/quiz.js");
+const UPDATER: &str = include_str!("../web/update.js");
 const QUESTIONS: &str = "questions.js";
 
 /// Cover colours, dark enough for white text. Unknown subjects get one of them by name.
@@ -238,6 +239,13 @@ fn year_page(subject: &str, year: &Year, lessons: &[&Record]) -> String {
     b
 }
 
+/// For the address of a file that can change: phones keep what they have under the old one.
+fn version(content: impl Hash) -> String {
+    let mut hasher = DefaultHasher::new();
+    content.hash(&mut hasher);
+    format!("{:08x}", hasher.finish() as u32)
+}
+
 fn lesson_page(r: &Record, captions: Option<&str>, quiz: Option<(&Quiz, String)>) -> String {
     let l = &r.lesson;
     let media = format!("../media/{}/{}/", l.source, l.id);
@@ -255,10 +263,10 @@ fn lesson_page(r: &Record, captions: Option<&str>, quiz: Option<(&Quiz, String)>
             f.name, esc(&f.mime), f.bytes
         );
     }
-    if captions.is_some() {
+    if let Some(vtt) = captions {
         let _ = write!(
             b,
-            "<track kind=\"captions\" src=\"{media}{CAPTIONS}\" srclang=\"en\" label=\"English\">"
+            "<track kind=\"captions\" src=\"{media}{CAPTIONS}?{}\" srclang=\"en\" label=\"English\">", version(vtt)
         );
     }
     let (small, standard) = ends(&r.files);
@@ -346,17 +354,13 @@ pub fn build(library: &Path, out: &Path) -> Result<usize> {
         fs::create_dir_all(&to)?;
         let captions = r.captions.then(|| fs::read_to_string(folder.join(CAPTIONS))).transpose()?;
         let quiz = Quiz::read(folder).filter(|q| q.questions() > 0);
-        let mut version = DefaultHasher::new();
+        let mut quiz_version = String::new();
         if let Some(q) = &quiz {
             let script = q.script();
-            script.hash(&mut version);
-            for image in &q.images {
-                fs::read(folder.join(&image.file))?.hash(&mut version);
-            }
+            let pictures = q.images.iter().map(|i| fs::read(folder.join(&i.file)));
+            quiz_version = version((&script, pictures.collect::<std::io::Result<Vec<_>>>()?));
             fs::write(to.join(QUESTIONS), script)?;
         }
-        // A new address when the quiz changes: phones keep what they have under the old one.
-        let version = format!("{:08x}", version.finish() as u32);
         let names = r.files.iter().map(|f| f.name.as_str());
         let pictures = quiz.iter().flat_map(|q| &q.images).map(|i| i.file.as_str());
         for name in names.chain(captions.is_some().then_some(CAPTIONS)).chain(pictures) {
@@ -370,7 +374,7 @@ pub fn build(library: &Path, out: &Path) -> Result<usize> {
         let back = format!("../s/{}-{}.html", slug(&l.subject), slug(&year.1));
         let html = page(
             "../", &l.title, Some(cover(&l.subject)), Some((&back, &l.subject)),
-            &lesson_page(r, captions.as_deref(), quiz.as_ref().map(|q| (q, version))),
+            &lesson_page(r, captions.as_deref(), quiz.as_ref().map(|q| (q, quiz_version))),
         );
         fs::write(out.join("l").join(format!("{}.html", address(r))), html)?;
     }
@@ -390,12 +394,13 @@ pub fn build(library: &Path, out: &Path) -> Result<usize> {
     let saved = page("", "Saved lessons", None, Some(("index.html", "subjects")), SAVED);
     // A new version number makes phones fetch the new home page and script.
     let mut version = DefaultHasher::new();
-    (&home, &saved, CSS, JS, WORKER, PLAYER).hash(&mut version);
+    (&home, &saved, CSS, JS, WORKER, PLAYER, UPDATER).hash(&mut version);
     fs::write(out.join("index.html"), home)?;
     fs::write(out.join("saved.html"), saved)?;
     fs::write(out.join("style.css"), CSS)?;
     fs::write(out.join("app.js"), JS)?;
     fs::write(out.join("quiz.js"), PLAYER)?;
+    fs::write(out.join("update.js"), UPDATER)?;
     fs::write(out.join("sw.js"), WORKER.replace("VERSION", &format!("{:x}", version.finish())))?;
     Ok(found.len())
 }

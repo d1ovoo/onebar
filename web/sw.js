@@ -18,12 +18,15 @@ self.addEventListener('activate', function (e) {
 self.addEventListener('fetch', function (e) {
   var url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  // The page asks what is on the website now.
+  if (e.request.cache === 'no-store' && e.request.mode !== 'navigate') return;
   e.respondWith(/\.mp4$/.test(url.pathname) ? video(e.request, url) : page(e.request, url));
 });
 
 function page(request, url) {
   var plain = url.origin + url.pathname.replace(/\/$/, '/index.html');
-  if (/\/(quiz|questions)\.js$|\/q\d+\.webp$/.test(plain)) return quiz(request, plain);
+  if (/\/(quiz|questions|update)\.js$|\/q\d+\.webp$/.test(plain)) return quiz(request, plain);
+  if (/\.vtt$/.test(plain)) plain += url.search; // the version
   // The newest version first, then the copy that came with a saved lesson.
   return caches.open(CORE).then(function (c) { return c.match(plain); }).then(function (hit) {
     return hit || caches.open(SAVED).then(function (c) { return c.match(plain); });
@@ -37,12 +40,12 @@ function page(request, url) {
   });
 }
 
-// What a student has seen of a quiz is kept, so that reviews need no internet. The quiz script is
+// What a student has seen of a quiz is kept, so that reviews need no internet. The scripts are
 // replaced together with the rest of the site. Questions and pictures have their version in the
 // address, so they are not fetched twice and a corrected quiz is fetched. The old one stays for tabs
 // and kept pages that still ask for it.
 function quiz(request, plain) {
-  var script = /\/quiz\.js$/.test(plain), key = script ? plain : request.url;
+  var script = /\/(quiz|update)\.js$/.test(plain), key = script ? plain : request.url;
   function kept() { return caches.match(key); }
   return (script ? caches.open(CORE).then(function (c) { return c.match(plain); }) : kept()).then(function (hit) {
     return hit || fetch(request).then(function (r) {

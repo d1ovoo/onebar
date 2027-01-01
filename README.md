@@ -68,6 +68,10 @@ How the settings were found: [PLAN.md](PLAN.md), section 8, and [bench/README.md
 it. For students, copy the folder to any web host with `https` that supports partial downloads (range
 requests). Saving lessons inside the browser works only there or on `localhost`.
 
+Saved lessons update themselves when the student is online: the page, captions and quiz, but never the video
+without asking. To withdraw a lesson, build the website without it, so that its page answers 404 or 410. Students
+keep their saved copy, with a note.
+
 ## Comparing formats
 
 `onebar compare lesson.mp4` writes to `out/lesson/` what Phase 1 compared: `A.mp4` (plain video), `B/`
