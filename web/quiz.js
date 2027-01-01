@@ -176,7 +176,6 @@
     function keep(q, right) {
       var all = cards(), mine = all[key] || (all[key] = { t: heading, c: {} });
       mine.t = heading;
-      delete mine.off;
       mine.c[q.id] = move(mine.c[q.id], right, today());
       return !!(read(WHO) || write(WHO, who)) && write(cardsKey(), all);
     }

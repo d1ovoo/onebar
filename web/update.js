@@ -25,7 +25,8 @@
   // Gives the page as it is on the website now, or nothing if that is not known.
   function update(url) {
     return saved.match(url).then(function (old) {
-      if (!old) return;
+      // A page that is not saved has just come from the website.
+      if (!old) { if (url === here) pause(url, !doc.getElementById('quiz')); return; }
       var ask = {}, tag = old.headers.get('ETag'), date = old.headers.get('Last-Modified');
       if (tag) ask['If-None-Match'] = tag; else if (date) ask['If-Modified-Since'] = date;
       return fetch(url, { headers: ask, cache: 'no-store' }).then(function (r) {
