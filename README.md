@@ -48,6 +48,15 @@ Oak's lesson data is kept in `lessons/.cache/oak/` for a week; `--refresh` fetch
 Oak again which lessons may be shared. If a converted lesson no longer may, there is a warning and a line in
 `refused.jsonl`. Nothing is deleted: remove its folder and build the website again.
 
+### Quizzes
+
+Lessons from Oak get their starter and exit quiz, with small copies of the pictures. Lessons converted earlier
+get theirs in the next run, without their video being fetched again. Questions that cannot be asked on a phone
+are listed in `quiz-skipped.jsonl`.
+
+The website loads a quiz only when a student opens it, or saves the lesson. Questions come back for review
+after 1 to 35 days. Results and names of learners stay in the browser.
+
 ## Other lessons
 
 Give each lesson a folder with the video as `source.<ext>` and a `source.json`, then run

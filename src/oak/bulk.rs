@@ -21,6 +21,21 @@ pub struct Details {
     pub supervision_level: Option<String>,
     #[serde(rename = "transcript_vtt")]
     pub captions: Option<String>,
+    pub key_learning_points: Option<Vec<KeyPoint>>,
+    pub misconceptions_and_common_mistakes: Option<Vec<Misconception>>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeyPoint {
+    pub key_learning_point: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Misconception {
+    pub misconception: String,
+    #[serde(default)]
+    pub response: String,
 }
 
 #[derive(Debug, Deserialize)]

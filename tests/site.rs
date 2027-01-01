@@ -2,6 +2,7 @@
 
 use onebar::library::{Record, CAPTIONS, RECORD};
 use onebar::produce::VideoFile;
+use onebar::quiz::{Answer, Image, Question, Quiz, QUIZ};
 use onebar::site;
 use onebar::source::Lesson;
 use std::fs;
@@ -124,4 +125,79 @@ fn rebuilding_is_safe() {
     fs::write(foreign.join("homework.txt"), "keep").unwrap();
     assert!(site::build(&library, &foreign).is_err());
     assert!(foreign.join("homework.txt").exists());
+}
+
+#[test]
+fn a_quiz_costs_nothing_until_it_is_opened() {
+    let (library, out) = website("site-quiz");
+    let page = |id: &str| fs::read_to_string(out.join(format!("l/test-{id}.html"))).unwrap();
+    let without = page("a");
+    assert!(!without.contains("id=\"quiz\""));
+    let folder = library.join("test/a");
+    fs::write(folder.join("q1.webp"), vec![1; 4000]).unwrap();
+    let image = Image {
+        file: "q1.webp".into(), w: 480, h: 320, bytes: 4000, alt: String::new(), credit: "By <B>".into(),
+    };
+    let question = Question {
+        ask: "</script>\u{2028}?".into(), image: Some(0), answer: Answer::Short(vec!["yes".into()]),
+    };
+    let quiz = Quiz { exit: vec![question], images: vec![image], ..Quiz::default() };
+    fs::write(folder.join(QUIZ), serde_json::to_vec(&quiz).unwrap()).unwrap();
+    site::build(&library, &out).unwrap();
+    let with = page("a");
+    // One button. Neither the questions nor the script that shows them are on the page.
+    assert!(with.len() - without.len() < 220, "{}", with.len() - without.len());
+    assert!(with.contains("(1 question, "), "{with}");
+    assert!(!with.contains("quiz.js") && !with.contains("questions.js"));
+    assert!(out.join("quiz.js").is_file() && out.join("media/test/a/q1.webp").is_file());
+    let script = fs::read_to_string(out.join("media/test/a/questions.js")).unwrap();
+    assert!(script.starts_with("onebarQuiz.data({") && !script.contains("</script>"), "{script}");
+    assert!(!script.contains('\u{2028}'));
+    // A corrected picture or question gets a new address, because phones keep the old one.
+    let version = |page: &str| page.split("data-version=\"").nth(1).unwrap()[..8].to_owned();
+    fs::write(folder.join("q1.webp"), vec![2; 4000]).unwrap();
+    site::build(&library, &out).unwrap();
+    assert_ne!(version(&page("a")), version(&with));
+    // A lesson whose pictures are incomplete is shown without its quiz.
+    fs::remove_file(folder.join("q1.webp")).unwrap();
+    site::build(&library, &out).unwrap();
+    assert_eq!(page("a"), without);
+}
+
+/// The rules for answers and reviews, in the real script. Needs Node.js, which the tool itself does not.
+#[test]
+fn answers_and_review_dates() {
+    let test = r#"
+        var assert = require('assert'), fs = require('fs');
+        global.window = {};
+        global.document = {
+            documentElement: { getAttribute: function () { return ''; } },
+            createElement: function () { return { appendChild: function () {} }; },
+            createTextNode: function () {},
+            getElementsByTagName: function () { return [{ appendChild: function () {} }]; },
+            getElementById: function () { return null; }
+        };
+        (0, eval)(fs.readFileSync('web/quiz.js', 'utf8'));
+        var q = window.onebarQuiz;
+        [['  Paris. ', 'paris', 2], ['1,000', '1000', 2], ['27 783', '27783', 2], ['3', '3.0', 2], ['x\u00b2 + 1', 'x^2+1', 2],
+         ['\u22125', '-5', 2], ['54\u00b0', '54', 2], ['photosynthesys', 'photosynthesis', 1], ['freind', 'friend', 1],
+         ['cat', 'car', 0], ['1001', '1000', 0], ['4', '5', 0], ['1/2', '1/3', 0], ['evaporation', 'condensation', 0]
+        ].forEach(function (t) { assert.strictEqual(q.same(t[0], ['zzz', t[1]]), t[2], t[0]); });
+        var one = ['q1.webp', 9, 9, '', 500], two = ['q2.webp', 9, 9, '', 600];
+        function name(right, picture, pictures) { return q.name({ q: 'a', c: ['x', [1, 'y']], r: [right], i: picture }, pictures); }
+        assert.notStrictEqual(name(0, 0, [one, two]), name(1, 0, [one, two]));
+        assert.notStrictEqual(name(0, 0, [one, two]), name(0, 1, [one, two]));
+        assert.strictEqual(q.name({ q: 'a', s: ['x'], i: 0 }, [two]), q.name({ q: 'a', s: ['x'], i: 1 }, [one, two]));
+        var card = q.move(null, true, 100);
+        assert.deepStrictEqual(card, [1, 103]);
+        assert.deepStrictEqual(q.move(card, true, 101), card, 'practising early changes nothing');
+        assert.deepStrictEqual(q.move(card, false, 101), [0, 102]);
+        for (var i = 0, days = []; i < 5; i++) { var day = card[1]; card = q.move(card, true, day); days.push(card[1] - day); }
+        assert.deepStrictEqual(days, [7, 16, 35, 35, 35]);
+        assert(q.due([1, 100], 100) && !q.due([1, 101], 100) && q.due([1, 9000], 100));
+    "#;
+    match std::process::Command::new("node").args(["-e", test]).current_dir(env!("CARGO_MANIFEST_DIR")).output() {
+        Ok(o) => assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr)),
+        Err(_) => eprintln!("SKIPPED: Node.js is not installed"),
+    }
 }

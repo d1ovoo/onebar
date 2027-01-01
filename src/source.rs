@@ -1,6 +1,7 @@
 //! Where lessons come from. Every source hands over the same description of a lesson, and every
 //! lesson passes the same licence check before anything is downloaded.
 
+use crate::quiz::Quiz;
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -56,6 +57,10 @@ pub trait Source: Sync {
     fn video(&self, entry: &Entry, to: &Path) -> Result<()>;
     /// Timed captions (WebVTT), if the source has them.
     fn captions(&self, _entry: &Entry) -> Result<Option<String>> {
+        Ok(None)
+    }
+    /// Practice questions, if the source has them. Saves their pictures in `folder`.
+    fn quiz(&self, _entry: &Entry, _folder: &Path) -> Result<Option<Quiz>> {
         Ok(None)
     }
 }
