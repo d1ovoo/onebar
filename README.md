@@ -117,7 +117,8 @@ For the pages and search on Android, or for a whole class over the Wi-Fi of a Ra
 ```
 pip install libzim==3.13.1
 onebar pack --unit "Plotting coordinates" --video both
-python3 export/zim.py packs/plotting-coordinates plotting-coordinates.zim --title "Plotting coordinates"
+python3 export/zim.py packs/plotting-coordinates plotting-coordinates.zim --title "Plotting coordinates" \
+    --creator "Oak National Academy" --licence "Open Government Licence v3.0"
 ```
 
 Keep `--video both` here: Kiwix for Linux computers cannot play `lesson.mp4` (H.264), and older phones cannot play `small.mp4`.

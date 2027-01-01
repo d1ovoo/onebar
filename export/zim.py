@@ -1,7 +1,8 @@
 """Turns a pack made by `onebar pack` into one .zim file for Kiwix (phones, computers, Raspberry Pi hotspots).
 
     pip install libzim==3.13.1
-    python3 export/zim.py packs/maths-year-7 maths-year-7.zim --title "Maths Year 7"
+    python3 export/zim.py packs/maths-year-7 maths-year-7.zim --title "Maths Year 7" \\
+        --creator "Oak National Academy" --licence "Open Government Licence v3.0"
 """
 import argparse
 import datetime
@@ -62,8 +63,8 @@ def main():
     p.add_argument("zim", type=pathlib.Path)
     p.add_argument("--title", required=True, help="at most 30 characters")
     p.add_argument("--description", default="School lessons that use very little data", help="at most 80 characters")
-    p.add_argument("--creator", default="Oak National Academy", help="who made the lessons")
-    p.add_argument("--licence", default="Open Government Licence v3.0")
+    p.add_argument("--creator", required=True, help="who made the lessons")
+    p.add_argument("--licence", required=True, help="licence of the lessons, see READ ME FIRST.txt in the pack")
     p.add_argument("--language", default="eng")
     a = p.parse_args()
     if len(a.title) > 30 or len(a.description) > 80:
