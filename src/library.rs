@@ -1,13 +1,17 @@
 //! Converts many lessons, each exactly once, into a folder the website is made from:
-//! `<library>/<source>/<lesson id>/` with the videos, `lesson.json` and maybe `captions.vtt`.
+//! `<library>/<source>/<lesson id>/` with the videos, `lesson.json` and maybe `captions.vtt`
+//! and `quiz.json` with its pictures.
 //!
 //! A run can be stopped at any time and started again. Lessons that fail are written to
 //! `failures.jsonl` and tried again in the next run; the others go on.
 
 use crate::produce::{produce, Settings, VideoFile};
+use crate::quiz::{self, Quiz, QUIZ};
 use crate::source::{check_licence, Entry, Lesson, Source};
 use anyhow::{bail, Context, Result};
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -117,25 +121,75 @@ pub fn run(source: &dyn Source, library: &Path, batch: &Batch) -> Result<Summary
         let mut f = OpenOptions::new().create(true).append(true).open(root.join(file))?;
         Ok(writeln!(f, "{line}")?)
     };
-    // These describe the latest run only.
-    for file in ["failures.jsonl", "refused.jsonl"] {
+    let entries = source.list()?;
+    let listed: HashSet<&str> = entries.iter().map(|e| e.id.as_str()).collect();
+    let others: Vec<Record> = records(library)?
+        .into_iter()
+        .filter(|(folder, r)| folder.starts_with(&root) && !listed.contains(r.lesson.id.as_str()))
+        .map(|(_, r)| r)
+        .collect();
+    let ids: Vec<&str> = others.iter().map(|r| r.lesson.id.as_str()).collect();
+    let withdrawn = if ids.is_empty() { Vec::new() } else { source.withdrawn(&ids)? };
+
+    // These describe the latest run only. They stay if the source could not be asked.
+    for file in ["failures.jsonl", "refused.jsonl", "quiz-skipped.jsonl"] {
         let _ = fs::remove_file(root.join(file));
     }
 
     let mut summary = Summary::default();
     let mut todo = Vec::new();
-    for (position, entry) in source.list()?.into_iter().enumerate() {
-        if !batch.only.is_empty() && !batch.only.contains(&entry.id) {
-            continue;
+    let mut without_quiz = Vec::new();
+    let mut outdated = 0;
+    let mut warn = |id: &str, reason: &str| -> String {
+        outdated += 1;
+        println!("WARNING: {id} is already converted, but may no longer be shared: {reason}");
+        format!("already converted, remove {}: {reason}", root.join(id).display())
+    };
+    for (id, reason) in withdrawn {
+        let Some(r) = others.iter().find(|r| r.lesson.id == id) else { continue };
+        summary.refused += 1;
+        let entry = Entry {
+            id: id.clone(),
+            title: r.lesson.title.clone(),
+            unit: r.lesson.unit.clone(),
+            unit_id: String::new(),
+            blocked: None,
+        };
+        log("refused.jsonl", &entry, warn(&id, &reason))?;
+    }
+    for (position, entry) in entries.into_iter().enumerate() {
+        let folder = root.join(&entry.id);
+        let record = safe_id(&entry.id).ok().and_then(|()| finished(&folder));
+        let done = record.is_some();
+        // New lessons or a new order at the source move the finished ones, chosen or not.
+        if let Some(mut record) = record.filter(|r| r.position != position && !batch.dry_run) {
+            record.position = position;
+            let part = folder.join("lesson.part");
+            fs::write(&part, serde_json::to_vec_pretty(&record)?)?;
+            rename(&part, &folder.join(RECORD))?;
         }
-        if let Some(reason) = &entry.blocked {
+        let chosen = batch.only.is_empty() || batch.only.contains(&entry.id);
+        if let Some(reason) = entry.blocked.as_ref().filter(|_| chosen || done) {
             summary.refused += 1;
-            log("refused.jsonl", &entry, reason.clone())?;
-        } else if safe_id(&entry.id).is_ok() && finished(&root.join(&entry.id)).is_some() {
+            let reason = if done { warn(&entry.id, reason) } else { reason.clone() };
+            log("refused.jsonl", &entry, reason)?;
+        } else if !chosen {
+            continue;
+        } else if done {
             summary.already_done += 1;
+            if Quiz::read(&folder).is_none() {
+                without_quiz.push(entry);
+            }
         } else {
             todo.push((position, entry));
         }
+    }
+    if outdated > 0 {
+        println!(
+            "WARNING: {outdated} converted lessons may no longer be shared. Delete their folders and build \
+             the website again; see {}",
+            root.join("refused.jsonl").display()
+        );
     }
     todo.truncate(batch.limit.unwrap_or(usize::MAX));
     println!(
@@ -149,6 +203,9 @@ pub fn run(source: &dyn Source, library: &Path, batch: &Batch) -> Result<Summary
     if batch.dry_run {
         return Ok(summary);
     }
+
+    // Lessons from before there were quizzes. Their videos are not touched.
+    without_quiz.par_iter().for_each(|e| add_quiz(source, e, &root.join(&e.id)));
 
     let next = AtomicUsize::new(0);
     let shared = Mutex::new(summary);
@@ -186,7 +243,33 @@ pub fn run(source: &dyn Source, library: &Path, batch: &Batch) -> Result<Summary
             });
         }
     });
+    let mut skipped = Vec::new();
+    for entry in without_quiz.iter().chain(todo.iter().map(|t| &t.1)) {
+        for reason in Quiz::read(&root.join(&entry.id)).map(|q| q.skipped).unwrap_or_default() {
+            log("quiz-skipped.jsonl", entry, reason.clone())?;
+            skipped.push(reason);
+        }
+    }
+    for (reason, n) in quiz::reasons(&skipped) {
+        println!("{n} quiz questions left out: {reason}");
+    }
     Ok(shared.into_inner().expect("not poisoned"))
+}
+
+/// A lesson is useful without its quiz, so problems here never stop it. The next run tries again.
+fn add_quiz(source: &dyn Source, entry: &Entry, folder: &Path) {
+    let result = source.quiz(entry, folder).and_then(|quiz| {
+        if let Some(q) = quiz {
+            // Written last: it means that all pictures are there.
+            let part = folder.join("quiz.part");
+            fs::write(&part, serde_json::to_vec(&q)?)?;
+            rename(&part, &folder.join(QUIZ))?;
+        }
+        Ok(())
+    });
+    if let Err(e) = result {
+        println!("{}: no quiz yet, {e:#}", entry.id);
+    }
 }
 
 /// The licence does not allow using this lesson. Trying again would not help.
@@ -221,6 +304,7 @@ fn one(
         if let Some(text) = &captions {
             fs::write(part.join(CAPTIONS), text)?;
         }
+        add_quiz(source, entry, &part);
         let record = Record {
             lesson,
             position,

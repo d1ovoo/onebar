@@ -11,6 +11,7 @@
 use crate::convert::fresh_folder;
 use crate::library::{self, Record, CAPTIONS};
 use crate::produce::{VideoFile, STANDARD};
+use crate::quiz::Quiz;
 use anyhow::{bail, Result};
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
@@ -21,6 +22,9 @@ use std::path::{Path, PathBuf};
 const CSS: &str = include_str!("../web/style.css");
 const JS: &str = include_str!("../web/app.js");
 const WORKER: &str = include_str!("../web/sw.js");
+const PLAYER: &str = include_str!("../web/quiz.js");
+const SAVER: &str = include_str!("../web/save.js");
+const QUESTIONS: &str = "questions.js";
 
 /// Cover colours, dark enough for white text. Unknown subjects get one of them by name.
 const COVERS: [(&str, &str); 14] = [
@@ -215,7 +219,7 @@ fn home(subjects: &BTreeMap<String, Years>, records: &[&Record], pack: bool) -> 
             cover(subject), esc(subject), esc(&years_text(&names)), count(total)
         );
     }
-    b + "</div>"
+    b + "</div><div id=\"review\"></div>"
 }
 
 fn subject_page(subject: &str, years: &Years) -> String {
@@ -234,7 +238,7 @@ fn address(r: &Record) -> String {
     format!("{}-{}", r.lesson.source, r.lesson.id)
 }
 
-fn year_page(subject: &str, year: &Year, lessons: &[&Record]) -> String {
+fn year_page(subject: &str, year: &Year, lessons: &[&Record], pack: bool) -> String {
     let mut b = format!("<h1>{}, {}</h1>", esc(subject), esc(&year.1.to_lowercase()));
     let mut topics: Vec<(&str, Vec<&Record>)> = Vec::new();
     for r in lessons {
@@ -246,6 +250,15 @@ fn year_page(subject: &str, year: &Year, lessons: &[&Record]) -> String {
     for (topic, lessons) in topics {
         if !topic.is_empty() {
             let _ = write!(b, "<h2>{}</h2>", esc(topic));
+        }
+        if !pack && lessons.len() > 1 {
+            let (small, standard) = lessons.iter().map(|r| ends(&r.files)).fold((0.0, 0.0), |a, e| (a.0 + e.0, a.1 + e.1));
+            let _ = write!(
+                b,
+                "<p class=\"unit\" hidden><button class=\"plain\">Save all {} (<span data-small=\"{}\">{}</span>)\
+                 </button><span role=\"status\"></span></p>",
+                count(lessons.len()), mb(small), mb(standard)
+            );
         }
         b += "<ul class=\"rows\">";
         for r in lessons {
@@ -266,6 +279,8 @@ struct Media {
     folder: String,
     /// One for each video file.
     names: Vec<String>,
+    /// The questions and their pictures.
+    quiz: String,
 }
 
 /// `records` are in teaching order, which gives the files in a pack their numbers.
@@ -278,7 +293,8 @@ fn media(records: &[&Record], pack: bool) -> HashMap<String, Media> {
             let l = &r.lesson;
             if !pack {
                 let names = r.files.iter().map(|f| f.name.clone()).collect();
-                return (address(r), Media { folder: format!("media/{}/{}/", l.source, l.id), names });
+                let folder = format!("media/{}/{}/", l.source, l.id);
+                return (address(r), Media { quiz: folder.clone(), folder, names });
             }
             let year = Year::new(l.years.first().map_or("", String::as_str)).1;
             let folder = format!("videos/{}/", short(&format!("{} {year} {}", l.subject, l.unit)));
@@ -289,12 +305,15 @@ fn media(records: &[&Record], pack: bool) -> HashMap<String, Media> {
                 format!("{number:02}-{}{end}.mp4", short(&l.title))
             };
             let names = r.files.iter().map(name).collect();
-            (address(r), Media { folder, names })
+            // Lessons share a folder here, and students look in it for videos only.
+            (address(r), Media { quiz: format!("quiz/{}/", address(r)), folder, names })
         })
         .collect()
 }
 
-fn lesson_page(r: &Record, captions: Option<&str>, at: &Media, pack: bool) -> String {
+fn lesson_page(
+    r: &Record, captions: Option<&str>, quiz: Option<(&Quiz, String)>, at: &Media, pack: bool,
+) -> String {
     let l = &r.lesson;
     let media = format!("../{}", at.folder);
     let mut b = format!("<h1>{}</h1>", esc(&l.title));
@@ -336,6 +355,16 @@ fn lesson_page(r: &Record, captions: Option<&str>, at: &Media, pack: bool) -> St
          <p><button class=\"plain\">Use the older format ({})</button></p></details>",
         mb(small), mb(standard), minutes(r.duration_s), mb(standard)
     );
+    if let Some((q, version)) = quiz {
+        let bytes = PLAYER.len() + q.script().len();
+        let bytes = bytes as u64 + q.images.iter().map(|i| i.bytes).sum::<u64>();
+        let _ = write!(
+            b,
+            "<div id=\"quiz\" data-media=\"../{}\" data-pictures=\"{}\" data-version=\"{version}\" hidden><p><button>Open the quiz \
+             ({} question{}, {} KB)</button></p></div>",
+            at.quiz, q.images.len(), q.questions(), if q.questions() == 1 { "" } else { "s" }, bytes.div_ceil(1000)
+        );
+    }
     if let Some(vtt) = captions {
         b += "<details><summary>Read the lesson as text</summary>";
         for p in spoken_text(vtt) {
@@ -383,6 +412,14 @@ pub fn build(library: &Path, out: &Path) -> Result<usize> {
     Ok(found.len())
 }
 
+/// A second name for the same data on disk; a copy only where that is impossible.
+fn link_file(from: &Path, to: &Path) -> Result<()> {
+    if fs::hard_link(from, to).is_err() {
+        fs::copy(from, to)?;
+    }
+    Ok(())
+}
+
 /// Makes the pages for these lessons and puts their videos next to them.
 pub(crate) fn write(found: &[(PathBuf, Record)], out: &Path, pack: bool) -> Result<()> {
     fresh_folder(out, ".onebar-site")?;
@@ -406,19 +443,32 @@ pub(crate) fn write(found: &[(PathBuf, Record)], out: &Path, pack: bool) -> Resu
         let to = out.join(&at.folder);
         fs::create_dir_all(&to)?;
         let captions = r.captions.then(|| fs::read_to_string(folder.join(CAPTIONS))).transpose()?;
+        let quiz = Quiz::read(folder).filter(|q| q.questions() > 0);
+        let mut version = DefaultHasher::new();
+        if let Some(q) = &quiz {
+            let to = out.join(&at.quiz);
+            fs::create_dir_all(&to)?;
+            let script = q.script();
+            script.hash(&mut version);
+            for image in &q.images {
+                fs::read(folder.join(&image.file))?.hash(&mut version);
+                link_file(&folder.join(&image.file), &to.join(&image.file))?;
+            }
+            fs::write(to.join(QUESTIONS), script)?;
+            fs::write(out.join("quiz.js"), PLAYER)?;
+        }
+        // A new address when the quiz changes: phones keep what they have under the old one.
+        let version = format!("{:08x}", version.finish() as u32);
         let videos = r.files.iter().map(|f| f.name.as_str()).zip(at.names.iter().map(String::as_str));
         for (from, name) in videos.chain((captions.is_some() && !pack).then_some((CAPTIONS, CAPTIONS))) {
-            // A second name for the same data on disk; a copy only where that is impossible.
-            if fs::hard_link(folder.join(from), to.join(name)).is_err() {
-                fs::copy(folder.join(from), to.join(name))?;
-            }
+            link_file(&folder.join(from), &to.join(name))?;
         }
         let l = &r.lesson;
         let year = Year::new(l.years.first().map_or("", String::as_str));
         let back = format!("../s/{}-{}.html", slug(&l.subject), slug(&year.1));
         let html = page(
             "../", &l.title, Some(cover(&l.subject)), Some((&back, &l.subject)),
-            &lesson_page(r, captions.as_deref(), at, pack), pack,
+            &lesson_page(r, captions.as_deref(), quiz.as_ref().map(|q| (q, version)), at, pack), pack,
         );
         fs::write(out.join("l").join(format!("{}.html", address(r))), html)?;
     }
@@ -430,7 +480,7 @@ pub(crate) fn write(found: &[(PathBuf, Record)], out: &Path, pack: bool) -> Resu
         let back = if years.len() == 1 { ("../index.html", "subjects") } else { (own.as_str(), subject.as_str()) };
         for (year, lessons) in years {
             let title = format!("{subject}, {}", year.1);
-            let html = page("../", &title, colour, Some(back), &year_page(subject, year, lessons), pack);
+            let html = page("../", &title, colour, Some(back), &year_page(subject, year, lessons, pack), pack);
             fs::write(out.join("s").join(format!("{name}-{}.html", slug(&year.1))), html)?;
         }
     }
@@ -444,9 +494,11 @@ pub(crate) fn write(found: &[(PathBuf, Record)], out: &Path, pack: bool) -> Resu
     let saved = page("", "Saved lessons", None, Some(("index.html", "subjects")), SAVED, pack);
     // A new version number makes phones fetch the new home page and script.
     let mut version = DefaultHasher::new();
-    (&home, &saved, CSS, JS, WORKER).hash(&mut version);
+    (&home, &saved, CSS, JS, WORKER, PLAYER, SAVER).hash(&mut version);
     fs::write(out.join("index.html"), home)?;
     fs::write(out.join("saved.html"), saved)?;
+    fs::write(out.join("quiz.js"), PLAYER)?;
+    fs::write(out.join("save.js"), SAVER)?;
     fs::write(out.join("sw.js"), WORKER.replace("VERSION", &format!("{:x}", version.finish())))?;
     Ok(())
 }

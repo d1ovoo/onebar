@@ -4,6 +4,7 @@ use clap::Parser;
 use onebar::library::{Record, CAPTIONS, RECORD};
 use onebar::pack::{build, Choice, Pack, Video};
 use onebar::produce::VideoFile;
+use onebar::quiz::{Answer, Image, Question, Quiz, QUIZ};
 use onebar::source::Lesson;
 use std::fs;
 use std::io::Read;
@@ -95,7 +96,7 @@ fn the_zip_has_the_same_files() {
     let mut videos = 0;
     for i in 0..zip.len() {
         let mut f = zip.by_index(i).unwrap();
-        let name = f.name().unwrap().into_owned();
+        let name = f.name().to_owned();
         let inside = name.strip_prefix("year-7/").expect("everything is in one folder");
         let mut data = Vec::new();
         f.read_to_end(&mut data).unwrap();
@@ -126,4 +127,27 @@ fn one_kind_of_video_is_enough() {
     assert_eq!(fs::metadata(p.folder.join("videos/maths-year-10-circles/01-circles.mp4")).unwrap().len(), 1000);
     // Converted lessons stay as they are.
     assert_eq!(fs::metadata(library.join("test/c/lesson.mp4")).unwrap().len(), 3000);
+}
+
+#[test]
+fn quizzes_come_along_without_mixing_up_their_pictures() {
+    let (library, packs) = library("pack-quiz");
+    for (id, picture) in [("a", 1), ("b", 2)] {
+        let folder = library.join("test").join(id);
+        fs::write(folder.join("q1.webp"), [picture; 50]).unwrap();
+        let image = Image { file: "q1.webp".into(), w: 9, h: 9, bytes: 50, alt: String::new(), credit: String::new() };
+        let question = Question { ask: "?".into(), image: Some(0), answer: Answer::Short(vec!["yes".into()]) };
+        let quiz = Quiz { exit: vec![question], images: vec![image], ..Quiz::default() };
+        fs::write(folder.join(QUIZ), serde_json::to_vec(&quiz).unwrap()).unwrap();
+    }
+    let p = build(&library, &packs, None, &choice(&["--unit", "area-more"]), false).unwrap();
+    for (id, picture) in [("a", 1), ("b", 2)] {
+        let page = fs::read_to_string(p.folder.join(format!("l/test-{id}.html"))).unwrap();
+        assert!(page.contains(&format!("data-media=\"../quiz/test-{id}/\"")), "{page}");
+        assert_eq!(fs::read(p.folder.join(format!("quiz/test-{id}/q1.webp"))).unwrap(), [picture; 50]);
+        assert!(p.folder.join(format!("quiz/test-{id}/questions.js")).is_file());
+    }
+    assert!(p.folder.join("quiz.js").is_file());
+    let without = build(&library, &packs, None, &choice(&["--unit", "circles"]), false).unwrap();
+    assert!(!without.folder.join("quiz.js").exists());
 }

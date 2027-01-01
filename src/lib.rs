@@ -7,6 +7,7 @@ pub mod oak;
 pub mod pack;
 pub mod produce;
 pub mod quality;
+pub mod quiz;
 pub mod report;
 pub mod site;
 pub mod source;
