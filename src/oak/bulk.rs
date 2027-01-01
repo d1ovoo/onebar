@@ -94,12 +94,27 @@ fn open(file: &Path) -> Result<ZipArchive<BufReader<File>>> {
     ZipArchive::new(BufReader::new(File::open(file)?)).context("Oak's bulk file is damaged")
 }
 
+fn parse(file: &Path, subject: &str) -> Result<Content> {
+    let mut zip = open(file)?;
+    let json = zip.by_name(&format!("{subject}.json"))?;
+    serde_json::from_reader(BufReader::new(json))
+        .with_context(|| format!("unexpected content in {}", file.display()))
+}
+
+fn marked(content: &Content) -> HashSet<String> {
+    content.lessons.iter().filter(|l| l.restricted).map(|l| l.lesson_slug.clone()).collect()
+}
+
+/// All lessons that the file marks as restricted, of every key stage.
+pub fn restricted(file: &Path, subject: &str) -> Result<HashSet<String>> {
+    Ok(marked(&parse(file, subject)?))
+}
+
 /// All published lessons of a key stage, each once. Lessons are in the order of teaching within their
 /// unit; Oak gives no order for the units.
 pub fn read(file: &Path, subject: &str, key_stage: &str) -> Result<Vec<Listed>> {
-    let mut zip = open(file)?;
-    let content: Content = serde_json::from_reader(BufReader::new(zip.by_name(&format!("{subject}.json"))?))
-        .with_context(|| format!("unexpected content in {}", file.display()))?;
+    let content = parse(file, subject)?;
+    let restricted = marked(&content);
 
     // At KS4 a unit is there once per tier and exam board, with mostly the same lessons.
     let mut units: Vec<Unit> = Vec::new();
@@ -113,8 +128,6 @@ pub fn read(file: &Path, subject: &str, key_stage: &str) -> Result<Vec<Listed>> 
         }
     }
 
-    let restricted: HashSet<String> =
-        content.lessons.iter().filter(|l| l.restricted).map(|l| l.lesson_slug.clone()).collect();
     let mut details: HashMap<(String, String), Details> = HashMap::new();
     for lesson in content.lessons.into_iter().filter(|l| l.key_stage_slug == key_stage) {
         // Some lessons name a unit that does not name them. They go to its end.

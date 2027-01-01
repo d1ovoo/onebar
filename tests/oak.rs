@@ -405,3 +405,15 @@ fn a_cached_run_notices_lessons_that_oak_restricts_or_withdraws() {
     assert!(onebar::library::run(&oak(&broken, &cache), &dir, &batch).is_err());
     assert_eq!(std::fs::read_to_string(dir.join("oak/refused.jsonl")).unwrap(), refused);
 }
+
+#[test]
+fn a_run_for_another_subject_knows_what_the_bulk_files_restrict() {
+    let (api, seen) = server(|p, _| small_oak(p));
+    let cache = folder("oak-subjects");
+    oak(&api, &cache).list().unwrap();
+    seen.lock().unwrap().clear();
+    let science = Oak::at(&api, KEY, "ks3", "science", &cache, Duration::from_millis(5));
+    let withdrawn = science.withdrawn(&["good", "flagged"]).unwrap();
+    assert_eq!(withdrawn.iter().map(|w| w.0.as_str()).collect::<Vec<_>>(), ["flagged"]);
+    assert_eq!(paths(&seen), [LICENCES]);
+}

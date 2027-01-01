@@ -24,7 +24,7 @@ use anyhow::{anyhow, bail, Context, Result};
 use bulk::{Details, Listed};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::fs::{self, File};
 use std::io::{self, Read};
@@ -242,8 +242,7 @@ impl Oak {
     fn bulk(&self, sequence: &str) -> Result<PathBuf> {
         let folder = self.cache.join(sequence);
         if !self.refresh {
-            let files = fs::read_dir(&folder).into_iter().flatten().filter_map(|f| Some(f.ok()?.path()));
-            for file in files.filter(|p| p.extension().is_some_and(|e| e == "zip")) {
+            for file in zips(&folder) {
                 let name = file.file_stem().unwrap_or_default().to_string_lossy();
                 let date = name.trim_start_matches("bulk-");
                 if !is_fresh(date, days_now()) {
@@ -400,6 +399,15 @@ fn problem(status: Option<&String>) -> Option<String> {
     }
 }
 
+fn marked_restricted() -> String {
+    "Oak's bulk file marks it as restricted (third-party content)".to_owned()
+}
+
+fn zips(folder: &Path) -> impl Iterator<Item = PathBuf> {
+    let files = fs::read_dir(folder).into_iter().flatten().filter_map(|f| Some(f.ok()?.path()));
+    files.filter(|p| p.extension().is_some_and(|e| e == "zip"))
+}
+
 /// Oak explains errors in `data.cause`, for example "blocked for copyright reasons".
 fn explain(status: u16, response: &mut Response<Body>) -> String {
     let body: serde_json::Value = response.body_mut().read_json().unwrap_or_default();
@@ -423,10 +431,8 @@ impl Source for Oak {
         let entries = lessons
             .iter()
             .map(|l| {
-                let blocked = problem(licences.get(&l.id)).or_else(|| {
-                    let reason = "Oak's bulk file marks it as restricted (third-party content)";
-                    l.restricted.then(|| reason.to_owned())
-                });
+                let blocked =
+                    problem(licences.get(&l.id)).or_else(|| l.restricted.then(marked_restricted));
                 Entry {
                     id: l.id.clone(),
                     title: l.title.clone(),
@@ -443,7 +449,16 @@ impl Source for Oak {
 
     fn withdrawn(&self, ids: &[&str]) -> Result<Vec<(String, String)>> {
         let licences = self.licences(ids)?;
-        Ok(ids.iter().filter_map(|id| Some((id.to_string(), problem(licences.get(*id))?))).collect())
+        // The bulk files of all subjects in the cache, however old: this costs no request.
+        let mut marked = HashSet::new();
+        for folder in fs::read_dir(&self.cache).into_iter().flatten().flatten() {
+            let subject = folder.file_name().to_string_lossy().into_owned();
+            for file in zips(&folder.path()) {
+                marked.extend(bulk::restricted(&file, &subject).unwrap_or_default());
+            }
+        }
+        let reason = |id: &str| problem(licences.get(id)).or_else(|| marked.contains(id).then(marked_restricted));
+        Ok(ids.iter().filter_map(|id| Some((id.to_string(), reason(id)?))).collect())
     }
 
     fn lesson(&self, entry: &Entry) -> Result<Lesson> {
