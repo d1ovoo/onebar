@@ -9,6 +9,7 @@
 //! works for lessons whose original is gone.
 
 use crate::keyframes::changed_blocks;
+use crate::library::rename;
 use crate::media::{self, Encoder, Ffmpeg, Pipes, Size, SourceInfo};
 use crate::produce::{VideoFile, SVT};
 use anyhow::Result;
@@ -128,6 +129,10 @@ pub fn make(pictures: &Path, out: &Path, videos: &[VideoFile]) -> Result<Option<
     let keys: Vec<String> = full_pictures(&picks, seconds.len()).iter().map(usize::to_string).collect();
     let keys = keys.join(",");
 
+    // Websites and packs can share the old files on disk, so those are replaced and never written to.
+    let part = out.join("listen.part");
+    let _ = fs::remove_dir_all(&part);
+    fs::create_dir(&part)?;
     let mut args = media::raw_input(size, 1.0);
     for video in videos {
         args.extend(["-i".into(), out.join(&video.name).to_string_lossy().into()]);
@@ -145,19 +150,23 @@ pub fn make(pictures: &Path, out: &Path, videos: &[VideoFile]) -> Result<Option<
             add(&["-c:v", "libsvtav1", "-preset", "1", "-crf", "57", SVT[0], &format!("{}:pred-struct=1", SVT[1])]);
             add(&["-force_key_frames", &keys, "-g", "9999", "-fps_mode", "passthrough"]);
             add(&finish);
-            add(&["-chunk_duration", "6000000", &out.join(SLIDES).to_string_lossy()]);
+            add(&["-chunk_duration", "6000000", &part.join(SLIDES).to_string_lossy()]);
             slides = Some(VideoFile { name: SLIDES.to_owned(), ..video.clone() });
         }
         let name = SOUND[usize::from(!small)];
         add(&finish);
-        add(&["-chunk_duration", "60000000", &out.join(name).to_string_lossy()]);
+        add(&["-chunk_duration", "60000000", &part.join(name).to_string_lossy()]);
         let codec = if video.mime.contains("opus") { "opus" } else { "mp4a.40.2" };
         sound.push(VideoFile { name: name.to_owned(), mime: format!("audio/mp4; codecs=\"{codec}\""), bytes: 0 });
     }
     write_slides(pictures, &info, size, &picks, seconds.len(), args)?;
     for file in slides.iter_mut().chain(&mut sound) {
-        file.bytes = fs::metadata(out.join(&file.name))?.len();
+        file.bytes = fs::metadata(part.join(&file.name))?.len();
     }
+    for file in slides.iter().chain(&sound) {
+        rename(&part.join(&file.name), &out.join(&file.name))?;
+    }
+    fs::remove_dir(&part)?;
     Ok(Some(Listen { slides, sound }))
 }
 

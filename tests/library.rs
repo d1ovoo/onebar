@@ -133,10 +133,16 @@ fn a_batch_survives_bad_lessons_and_continues_where_it_stopped() {
     assert_eq!(onebar::library::add_listening(&library).unwrap(), 0);
     // A damaged one does not hide the lesson, and is made again.
     fs::remove_file(folder.join("sound.mp4")).unwrap();
+    // A website shares the other files on disk, and must not notice.
+    let shared = library.join("shared.mp4");
+    fs::hard_link(folder.join("sound-small.mp4"), &shared).unwrap();
+    fs::write(&shared, "as it was").unwrap();
     let left = onebar::library::records(&library).unwrap();
     assert!(left.iter().any(|(f, r)| *f == folder && r.listen.is_none()));
     assert_eq!(onebar::library::add_listening(&library).unwrap(), 1);
-    assert!(folder.join("sound.mp4").is_file());
+    assert!(folder.join("sound.mp4").is_file() && !folder.join("listen.part").exists());
+    assert_eq!(fs::read_to_string(&shared).unwrap(), "as it was");
+    fs::remove_file(&shared).unwrap();
     // Nothing half-finished stays behind, and nothing was written outside the library.
     let mut names: Vec<_> = fs::read_dir(library.join("fake"))
         .unwrap()

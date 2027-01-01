@@ -367,7 +367,7 @@ fn one(
 }
 
 /// On Windows a virus scanner can hold new files for a moment.
-fn rename(from: &Path, to: &Path) -> Result<()> {
+pub(crate) fn rename(from: &Path, to: &Path) -> Result<()> {
     for _ in 0..20 {
         if fs::rename(from, to).is_ok() {
             return Ok(());
