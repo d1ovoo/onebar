@@ -131,10 +131,21 @@ pub fn run(source: &dyn Source, library: &Path, batch: &Batch) -> Result<Summary
         if let Some(reason) = &entry.blocked {
             summary.refused += 1;
             log("refused.jsonl", &entry, reason.clone())?;
-        } else if safe_id(&entry.id).is_ok() && finished(&root.join(&entry.id)).is_some() {
-            summary.already_done += 1;
-        } else {
-            todo.push((position, entry));
+            continue;
+        }
+        let folder = root.join(&entry.id);
+        match safe_id(&entry.id).ok().and_then(|()| finished(&folder)) {
+            Some(mut record) => {
+                summary.already_done += 1;
+                // New lessons or a new order at the source move the finished ones.
+                if record.position != position && !batch.dry_run {
+                    record.position = position;
+                    let part = folder.join("lesson.part");
+                    fs::write(&part, serde_json::to_vec_pretty(&record)?)?;
+                    rename(&part, &folder.join(RECORD))?;
+                }
+            }
+            None => todo.push((position, entry)),
         }
     }
     todo.truncate(batch.limit.unwrap_or(usize::MAX));

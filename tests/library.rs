@@ -118,11 +118,16 @@ fn a_batch_survives_bad_lessons_and_continues_where_it_stopped() {
     // As if the computer had been switched off: one lesson half copied, one half converted.
     fs::write(library.join("fake/good-2").join(STANDARD), "cut off").unwrap();
     fs::create_dir_all(library.join("fake/good-1.part/work")).unwrap();
+    // The source had another order when this one was converted.
+    let mut moved = done[0].1.clone();
+    moved.position = 99;
+    fs::write(folder.join(RECORD), serde_json::to_vec(&moved).unwrap()).unwrap();
     source.downloads.store(0, Ordering::Relaxed);
     let second = run(&source, &library, &batch).unwrap();
     assert_eq!(second, Summary { converted: 1, already_done: 1, refused: 2, failed: 2 });
     // Only the damaged and the broken lesson are fetched again.
     assert_eq!(source.downloads.load(Ordering::Relaxed), 2);
-    assert_eq!(records(&library).unwrap().len(), 2);
+    let positions: Vec<_> = records(&library).unwrap().iter().map(|d| d.1.position).collect();
+    assert_eq!(positions, [0, 5]);
     assert!(library.join("fake/good-2").join(RECORD).exists());
 }
