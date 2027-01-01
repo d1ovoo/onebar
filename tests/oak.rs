@@ -80,6 +80,8 @@ const BULK: &str = "/bulk";
 const LICENCES: &str = "/v1/lessons/check-restricted";
 const ASSETS: &str = "/v1/key-stages/ks3/subject/maths/assets?type=video&limit=300&offset=0";
 const ASSETS_2: &str = "/v1/key-stages/ks3/subject/maths/assets?type=video&limit=300&offset=300";
+const QUESTIONS: &str = "/v1/key-stages/ks3/subject/maths/questions?limit=300&offset=0";
+const QUESTIONS_2: &str = "/v1/key-stages/ks3/subject/maths/questions?limit=300&offset=300";
 const VIDEO: &str = "/v1/lessons/good/assets/video";
 
 /// Two units, not in order of teaching. `twice` is in both, `loose` is missing in the curriculum
@@ -103,6 +105,9 @@ const CURRICULUM: &str = r#"{"sequence":[
         "canonicalUrl":"https://oak/good","subjectTitle":"Maths",
         "contentGuidance":[{"contentGuidanceLabel":"Uses scissors"}],
         "supervisionLevel":"Adult supervision suggested",
+        "keyLearningPoints":[{"keyLearningPoint":"Area is measured in squares."}],
+        "misconceptionsAndCommonMistakes":[{"misconception":"Pupils mix up perimeter and area of rectangles.",
+            "response":"Draw the squares."}],
         "transcript_vtt":"WEBVTT\n\n00:00.000 --> 00:01.000\nHi"},
     {"lessonSlug":"bad","unitSlug":"u1","keyStageSlug":"ks3","lessonTitle":"Bad",
         "canonicalUrl":"x","subjectTitle":"Maths","restricted":true},
@@ -416,4 +421,106 @@ fn a_run_for_another_subject_knows_what_the_bulk_files_restrict() {
     let withdrawn = science.withdrawn(&["good", "flagged"]).unwrap();
     assert_eq!(withdrawn.iter().map(|w| w.0.as_str()).collect::<Vec<_>>(), ["flagged"]);
     assert_eq!(paths(&seen), [LICENCES]);
+}
+
+/// Questions of every type for the lesson "good". `pictures` is the address of the picture server.
+fn questions(pictures: &str) -> String {
+    let text = |t: &str| format!(r#"{{"type":"text","content":"{t}"}}"#);
+    let pair = |a: &str, b: &str| format!(r#"{{"matchOption":{},"correctChoice":{}}}"#, text(a), text(b));
+    let picture = |name: &str, more: &str| {
+        format!(r#"{{"url":"{pictures}/{name}.png","width":900,"height":600,"alt":"A shape"{more}}}"#)
+    };
+    let q = |kind: &str, ask: &str, more: &str, answers: &[String]| {
+        format!(
+            r#"{{"question":"{ask}","questionType":"{kind}"{more},"answers":[{}]}}"#, answers.join(",")
+        )
+    };
+    let option = |content: &str, wrong: bool, kind: &str| {
+        format!(r#"{{"type":"{kind}","content":{content},"distractor":{wrong}}}"#)
+    };
+    let shape = picture("shape", r#","attribution":"Shape by B, CC BY 2.0""#);
+    let locked = picture("locked", r#","attribution":"By C, CC BY-ND 2.0""#);
+    let starter = [
+        q("multiple-choice", "Which rectangles have the same area and perimeter?",
+            &format!(r#","questionImage":{shape}"#),
+            &[option("\"<b>Area</b> in squares\"", false, "text"), option(&shape, true, "image")]),
+        q("short-answer", "Half is {{ }}", "", &[text("$$1 \\\\over 2$$"), text("0.5")]),
+        q("drawing", "Draw it", "", &[]),
+    ];
+    let exit = [
+        q("match", "Match", "", &[pair("a", "1"), pair("b", "2")]),
+        q("order", "Sort", "", &[
+            r#"{"order":2,"type":"text","content":"last"}"#.into(),
+            r#"{"order":1,"type":"text","content":"first"}"#.into(),
+        ]),
+        q("multiple-choice", "Locked?", &format!(r#","questionImage":{locked}"#), &[option("\"x\"", false, "text")]),
+        q("multiple-choice", "Gone?", &format!(r#","questionImage":{}"#, picture("gone", "")), &[]),
+        q("multiple-choice", "None right?", "", &[option("\"x\"", true, "text"), option("\"y\"", true, "text")]),
+    ];
+    format!(
+        r#"[{{"lessonSlug":"good","lessonTitle":"Good","starterQuiz":[{}],"exitQuiz":[{}]}}]"#,
+        starter.join(","), exit.join(",")
+    )
+}
+
+#[test]
+fn quizzes_are_kept_small_with_their_pictures_and_credits() {
+    let dir = folder("oak-quiz");
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("shape.png");
+    onebar::media::run([
+        "-f", "lavfi", "-i", "testsrc=s=900x600:d=1", "-frames:v", "1", file.to_str().unwrap(),
+    ])
+    .unwrap();
+    let shape = std::fs::read(&file).unwrap();
+    let (pictures, fetched) = server(move |p, _| match p {
+        "/shape.png" => (200, String::new(), shape.clone()),
+        _ => (404, String::new(), Vec::new()),
+    });
+    let (api, seen) = server(move |p, _| match p {
+        QUESTIONS => {
+            let (status, headers, body) = ok("[]");
+            (status, format!("{headers}Link: <x?offset=300>; rel=\"next\"\r\n"), body)
+        }
+        QUESTIONS_2 => ok(&questions(&pictures)),
+        _ => small_oak(p),
+    });
+    let cache = dir.join("cache");
+    let first = oak(&api, &cache);
+    let list = first.list().unwrap();
+    seen.lock().unwrap().clear();
+    let quiz = first.quiz(&list[0], &dir).unwrap().unwrap();
+    assert_eq!(first.quiz(&list[2], &dir).unwrap(), None);
+    // Key points and mistakes are in the bulk file.
+    assert_eq!(paths(&seen), [QUESTIONS, QUESTIONS_2]);
+    assert_eq!((quiz.starter.len(), quiz.exit.len()), (2, 2));
+    assert_eq!(quiz.exit[1].answer, onebar::quiz::Answer::Order(vec!["first".into(), "last".into()]));
+    assert_eq!(quiz.images.len(), 1, "the same picture is kept once");
+    let image = &quiz.images[0];
+    assert_eq!((image.w, image.h, image.credit.as_str()), (480, 320, "Shape by B, CC BY 2.0"));
+    assert!(std::fs::read(dir.join("q1.webp")).unwrap().starts_with(b"RIFF"));
+    let reasons = ["unknown question type", "does not allow changed copies", "missing at Oak", "no right answer"];
+    assert_eq!(quiz.skipped.len(), 4);
+    for (skipped, reason) in quiz.skipped.iter().zip(reasons) {
+        assert!(skipped.contains(reason), "{skipped}");
+    }
+    // Pictures come without the key, and forbidden ones are not even fetched.
+    assert_eq!(*fetched.lock().unwrap(), [("/shape.png".to_owned(), None), ("/gone.png".to_owned(), None)]);
+
+    let script = quiz.script();
+    for part in ["&lt;b&gt;Area", "\"1/2\",\"0.5\"", "\"n\":0", "Shape by B", "Draw the squares"] {
+        assert!(script.contains(part), "{part} is missing in {script}");
+    }
+
+    // A second run has the questions already. They go when the bulk file is replaced.
+    seen.lock().unwrap().clear();
+    let again = oak(&api, &cache);
+    again.list().unwrap();
+    assert_eq!(again.quiz(&list[0], &dir).unwrap().unwrap(), quiz);
+    assert_eq!(paths(&seen), [LICENCES]);
+    seen.lock().unwrap().clear();
+    let fresh = oak(&api, &cache).refresh(true);
+    fresh.list().unwrap();
+    fresh.quiz(&list[0], &dir).unwrap();
+    assert!(paths(&seen).contains(&QUESTIONS.to_owned()));
 }

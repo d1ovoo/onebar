@@ -223,7 +223,7 @@ complexity, B at about 10% less is not. C has almost no complexity, so even a mo
 - Not allowed: suggesting that Oak endorses this project, or using its name or logo for promotion.
 - Oak does not promise that everything is free of third-party rights. That risk stays with us.
 - 1000 requests per hour. Each lesson takes one, for the video. Everything else comes in a few requests per
-  subject. The bulk file (curriculum, summaries, transcripts) and the credits are kept for a week in
+  subject. The bulk file (curriculum, summaries, transcripts), the credits and the quizzes are kept for a week in
   `<library>/.cache/oak/`. The licence check is never kept.
 
 ### How lessons get in

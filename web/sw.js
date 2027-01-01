@@ -23,13 +23,32 @@ self.addEventListener('fetch', function (e) {
 
 function page(request, url) {
   var plain = url.origin + url.pathname.replace(/\/$/, '/index.html');
+  if (/\/(quiz|questions)\.js$|\/q\d+\.webp$/.test(plain)) return quiz(request, plain);
   // The newest version first, then the copy that came with a saved lesson.
   return caches.open(CORE).then(function (c) { return c.match(plain); }).then(function (hit) {
     return hit || caches.open(SAVED).then(function (c) { return c.match(plain); });
   }).then(function (hit) {
     return hit || fetch(request).catch(function (error) {
+      return caches.match(plain).then(function (kept) { if (kept) return kept; throw error; });
+    }).catch(function (error) {
       if (request.mode !== 'navigate') throw error;
       return Response.redirect(self.registration.scope + 'saved.html?offline');
+    });
+  });
+}
+
+// What a student has seen of a quiz is kept, so that reviews need no internet. The quiz script is
+// replaced together with the rest of the site, questions and pictures are not fetched twice.
+function quiz(request, plain) {
+  var script = /\/quiz\.js$/.test(plain);
+  function kept() { return caches.match(plain); }
+  return (script ? caches.open(CORE).then(function (c) { return c.match(plain); }) : kept()).then(function (hit) {
+    return hit || fetch(request).then(function (r) {
+      var copy = r.clone();
+      if (r.status === 200) caches.open(script ? CORE : 'quiz').then(function (c) { return c.put(plain, copy); }).catch(function () {});
+      return r;
+    }).catch(function (error) {
+      return kept().then(function (old) { if (old) return old; throw error; });
     });
   });
 }

@@ -6,6 +6,7 @@ pub mod media;
 pub mod oak;
 pub mod produce;
 pub mod quality;
+pub mod quiz;
 pub mod report;
 pub mod site;
 pub mod source;

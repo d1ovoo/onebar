@@ -19,6 +19,24 @@
   var video = id('video');
   if (video) lesson();
   if (id('saved')) savedList();
+  practice();
+
+  // The quiz script costs nothing until somebody opens a quiz or comes back to one.
+  function practice() {
+    var quiz = id('quiz'), started;
+    try { started = localStorage.getItem('onebar-who'); } catch (e) { return; }
+    function load() {
+      var s = doc.createElement('script');
+      s.src = root + 'quiz.js';
+      s.onerror = function () { if (quiz) quiz.getElementsByTagName('button')[0].disabled = false; };
+      doc.body.appendChild(s);
+    }
+    if (quiz) {
+      quiz.hidden = false;
+      quiz.getElementsByTagName('button')[0].onclick = function () { this.disabled = true; load(); };
+    }
+    if (started && (id('review') || (quiz && location.hash === '#review'))) load();
+  }
 
   function lesson() {
     var sources = video.getElementsByTagName('source'), file = sources[sources.length - 1];
@@ -49,6 +67,11 @@
     var extras = [root + 'style.css', root + 'app.js'];
     var track = video.getElementsByTagName('track')[0];
     if (track) extras.push(track.src);
+    var quiz = id('quiz');
+    if (quiz) {
+      extras.push(root + 'quiz.js', quiz.getAttribute('data-media') + 'questions.js');
+      for (var q = 1; q <= +quiz.getAttribute('data-pictures'); q++) extras.push(quiz.getAttribute('data-media') + 'q' + q + '.webp');
+    }
 
     function pieces() {
       return cache.keys().then(function (keys) {
