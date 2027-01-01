@@ -177,7 +177,7 @@ pub fn run(source: &dyn Source, library: &Path, batch: &Batch) -> Result<Summary
             continue;
         } else if done {
             summary.already_done += 1;
-            if !folder.join(QUIZ).exists() {
+            if Quiz::read(&folder).is_none() {
                 without_quiz.push(entry);
             }
         } else {
@@ -261,7 +261,9 @@ fn add_quiz(source: &dyn Source, entry: &Entry, folder: &Path) {
     let result = source.quiz(entry, folder).and_then(|quiz| {
         if let Some(q) = quiz {
             // Written last: it means that all pictures are there.
-            fs::write(folder.join(QUIZ), serde_json::to_vec(&q)?)?;
+            let part = folder.join("quiz.part");
+            fs::write(&part, serde_json::to_vec(&q)?)?;
+            rename(&part, &folder.join(QUIZ))?;
         }
         Ok(())
     });
