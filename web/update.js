@@ -2,7 +2,7 @@
 // phones that have something saved or have opened a quiz.
 (function () {
   'use strict';
-  var doc = document, player = new URL('quiz.js', doc.currentScript.src).href, here = location.href.split(/[?#]/)[0], DAY = 864e5, CHECKED = 'onebar-checked', saved;
+  var doc = document, player = new URL('quiz.js', doc.currentScript.src).href, here = location.href.split(/[?#]/)[0], DAY = 864e5, CHECKED = 'onebar-checked', saved, jpeg;
 
   function parse(html) { return new DOMParser().parseFromString(html, 'text/html'); }
   function all(list, job) { return Promise.all(Array.prototype.map.call(list, job)); }
@@ -15,7 +15,8 @@
     if (quiz) {
       var media = quiz.getAttribute('data-media'), version = '?' + quiz.getAttribute('data-version');
       add(media + 'questions.js' + version);
-      for (var q = 1; q <= +quiz.getAttribute('data-pictures'); q++) add(media + 'q' + q + '.webp' + version);
+      var type = jpeg && quiz.getAttribute('data-jpeg') ? '.jpg' : '.webp';
+      for (var q = 1; q <= +quiz.getAttribute('data-pictures'); q++) add(media + 'q' + q + type + version);
     }
     return list;
   }
@@ -31,7 +32,8 @@
       if (tag) ask['If-None-Match'] = tag; else if (date) ask['If-Modified-Since'] = date;
       return fetch(url, { headers: ask, cache: 'no-store' }).then(function (r) {
         if (r.status === 404 || r.status === 410) return old.text().then(function (html) { return withdraw(url, html); });
-        if (r.status === 304) return old.text().then(parse);
+        // A phone that learned WebP after the lesson was saved has only the JPEG pictures.
+        if (r.status === 304) return old.text().then(parse).then(function (page) { return complete(page, url).then(function () { return page; }); });
         if (r.status !== 200 || r.redirected) return;
         return r.clone().text().then(function (html) { return swap(url, r, parse(html)); });
       }).then(function (page) {
@@ -54,21 +56,25 @@
     }
   }
 
+  function complete(page, url) {
+    return all(files(page, url), function (file) {
+      return saved.match(file).then(function (have) {
+        return have || fetch(file, { cache: 'no-store' }).then(function (r) {
+          if (r.status !== 200 || /html/.test(r.headers.get('Content-Type'))) throw new Error('missing');
+          return saved.put(file, r);
+        });
+      });
+    });
+  }
+
   // The new files lie next to the old ones until the page, which names them, is replaced in one step.
   function swap(url, response, page) {
     return all(sources(page), function (s) { return saved.match(new URL(s.getAttribute('src'), url).href); }).then(function (videos) {
       // Not a lesson, or one whose video is not on this phone.
       if (!videos.some(Boolean)) return;
-      return all(files(page, url), function (file) {
-        return saved.match(file).then(function (have) {
-          return have || fetch(file, { cache: 'no-store' }).then(function (r) {
-            if (r.status !== 200 || /html/.test(r.headers.get('Content-Type'))) throw new Error('missing');
-            return saved.put(file, r);
-          });
-        });
-      }).then(function () {
+      return complete(page, url).then(function () {
         // A lesson saved without a quiz has nothing to show a new one with.
-        return page.getElementById('quiz') && fetch(player, { cache: 'no-cache' }).then(function (r) {
+        return page.getElementById('quiz') && fetch(player, { cache: 'no-store' }).then(function (r) {
           if (r.status !== 200) throw new Error('missing');
           return saved.put(player, r);
         });
@@ -186,7 +192,12 @@
     }).then(function () { if (!failed) localStorage.setItem(CHECKED, Date.now()); });
   }
 
-  caches.open('saved').then(function (cache) {
+  new Promise(function (go) {
+    var test = new Image();
+    test.onload = go;
+    test.onerror = function () { jpeg = true; go(); };
+    test.src = 'data:image/webp;base64,UklGRhoAAABXRUJQVlA4TA4AAAAvAAAAAAcQEf0PRET/Aw==';
+  }).then(function () { return caches.open('saved'); }).then(function (cache) {
     saved = cache;
     if (!doc.getElementById('video')) return updateAll();
     return update(here).then(function (page) { if (page) offer(page); });

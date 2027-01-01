@@ -192,10 +192,14 @@
     }
 
     function picture(n) {
-      var i = data.i[n], box = el('div'), img = el('img');
-      img.width = i[1]; img.height = i[2]; img.alt = i[3];
-      img.src = media + i[0] + version;
-      put(box, img);
+      var i = data.i[n], box = el('div'), img = el('img'), frame = el('picture'), webp = el('source'), file = media + i[0] + version;
+      img.width = i[1]; img.height = i[2]; img.alt = i[3] || 'Picture without a description';
+      webp.type = 'image/webp';
+      webp.srcset = file;
+      if (data.j) put(frame, webp);
+      put(box, put(frame, img));
+      // Last, because outside the frame the browser would fetch the JPEG at once.
+      img.src = data.j ? file.replace('.webp', '.jpg') : file;
       if (i[5]) put(box, text('small', i[5]));
       return box;
     }

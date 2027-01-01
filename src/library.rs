@@ -177,7 +177,7 @@ pub fn run(source: &dyn Source, library: &Path, batch: &Batch) -> Result<Summary
             continue;
         } else if done {
             summary.already_done += 1;
-            if Quiz::read(&folder).is_none() {
+            if Quiz::read(&folder).is_none_or(|q| !q.jpegs()) {
                 without_quiz.push(entry);
             }
         } else {
@@ -204,7 +204,7 @@ pub fn run(source: &dyn Source, library: &Path, batch: &Batch) -> Result<Summary
         return Ok(summary);
     }
 
-    // Lessons from before there were quizzes. Their videos are not touched.
+    // Lessons from before there were quizzes, or JPEG copies of their pictures. Their videos are not touched.
     without_quiz.par_iter().for_each(|e| add_quiz(source, e, &root.join(&e.id)));
 
     let next = AtomicUsize::new(0);

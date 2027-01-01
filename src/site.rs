@@ -288,11 +288,18 @@ fn lesson_page(r: &Record, captions: Option<&str>, quiz: Option<(&Quiz, String)>
         mb(small), mb(standard), minutes(r.duration_s), mb(standard)
     );
     if let Some((q, version)) = quiz {
-        let bytes = PLAYER.len() + q.script().len();
-        let bytes = bytes as u64 + q.images.iter().map(|i| i.bytes).sum::<u64>();
+        let script = (PLAYER.len() + q.script().len()) as u64;
+        let bytes = script + q.images.iter().map(|i| i.bytes).sum::<u64>();
+        // Only if there are copies of the pictures for browsers without WebP: the size with those.
+        let jpeg = script + q.images.iter().map(|i| i.jpeg).sum::<u64>();
+        let jpeg = if q.jpegs() && !q.images.is_empty() {
+            format!(" data-jpeg=\"{}\"", jpeg.div_ceil(1000))
+        } else {
+            String::new()
+        };
         let _ = write!(
             b,
-            "<div id=\"quiz\" data-media=\"{media}\" data-pictures=\"{}\" data-version=\"{version}\" hidden><p><button>Open the quiz \
+            "<div id=\"quiz\" data-media=\"{media}\" data-pictures=\"{}\" data-version=\"{version}\"{jpeg} hidden><p><button>Open the quiz \
              ({} question{}, {} KB)</button></p></div>",
             q.images.len(), q.questions(), if q.questions() == 1 { "" } else { "s" }, bytes.div_ceil(1000)
         );
@@ -363,13 +370,13 @@ pub fn build(library: &Path, out: &Path) -> Result<usize> {
         let mut quiz_version = String::new();
         if let Some(q) = &quiz {
             let script = q.script();
-            let pictures = q.images.iter().map(|i| fs::read(folder.join(&i.file)));
+            let pictures = q.pictures().into_iter().map(|f| fs::read(folder.join(f)));
             quiz_version = version((&script, pictures.collect::<std::io::Result<Vec<_>>>()?));
             fs::write(to.join(QUESTIONS), script)?;
         }
         let names = r.files.iter().map(|f| f.name.as_str());
-        let pictures = quiz.iter().flat_map(|q| &q.images).map(|i| i.file.as_str());
-        for name in names.chain(captions.is_some().then_some(CAPTIONS)).chain(pictures) {
+        let pictures = quiz.as_ref().map(Quiz::pictures).unwrap_or_default();
+        for name in names.chain(captions.is_some().then_some(CAPTIONS)).chain(pictures.iter().map(String::as_str)) {
             // A second name for the same data on disk; a copy only where that is impossible.
             if fs::hard_link(folder.join(name), to.join(name)).is_err() {
                 fs::copy(folder.join(name), to.join(name))?;

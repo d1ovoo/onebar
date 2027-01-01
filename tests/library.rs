@@ -157,4 +157,11 @@ fn a_batch_survives_bad_lessons_and_continues_where_it_stopped() {
     fs::write(folder.join(QUIZ), "{\"exit\":[").unwrap();
     run(&source, &library, &batch).unwrap();
     assert_eq!(Quiz::read(&folder).unwrap().exit.len(), 1, "a damaged quiz is fetched again");
+    // So is one from before there were JPEG copies, which stays until then.
+    fs::write(folder.join("q1.webp"), "picture").unwrap();
+    let old = r#"{"starter":[],"exit":[],"points":[],"mistakes":[],"images":[{"file":"q1.webp","w":9,"h":9,"bytes":7}]}"#;
+    fs::write(folder.join(QUIZ), old).unwrap();
+    assert!(Quiz::read(&folder).is_some_and(|q| !q.jpegs()));
+    run(&source, &library, &batch).unwrap();
+    assert_eq!(Quiz::read(&folder).unwrap().exit.len(), 1);
 }
