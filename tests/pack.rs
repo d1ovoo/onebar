@@ -79,26 +79,25 @@ fn a_unit_is_complete_and_needs_no_server() {
     for (name, bytes) in [("01-first.mp4", 3000), ("02-second-caf.mp4", 3000)] {
         assert_eq!(fs::metadata(videos.join(name)).unwrap().len(), bytes);
     }
-    assert_eq!(fs::metadata(videos.join("01-first-voice.mp4")).unwrap().len(), 600);
-    assert_eq!(fs::read_dir(&videos).unwrap().count(), 4, "only the chosen kind of video and voice");
+    assert_eq!(fs::read_dir(&videos).unwrap().count(), 2, "only the chosen kind of video");
     let text = fs::read_to_string(p.folder.join("quiz/test-b/text.html")).unwrap();
     assert!(text.contains("50% &quot;of&quot; #1") && text.contains("href=\"../../l/test-b.html\""), "{text}");
     let html = fs::read_to_string(p.folder.join("l/test-b.html")).unwrap();
     assert!(html.contains("src=\"../videos/maths-year-7-area-more/01-first.mp4\""));
     assert!(html.contains("src=\"data:text/vtt,WEBVTT%0A%0A00:00.000 --%3E 00:01.000%0A50%25 %22of%22 %231%0A\""), "{html}");
     assert!(html.contains("href=\"../quiz/test-b/text.html\"") && p.folder.join("study.js").is_file());
-    assert!(html.contains("/01-first-voice.mp4\"") && !html.contains("data-way=\"slides\""), "{html}");
+    assert!(!html.contains("data-way=\"voice\"") && !html.contains("data-way=\"slides\""), "{html}");
     assert!(html.contains("cannot open the pages") && html.contains("By b"));
     assert!(!html.contains("saved.html") && !html.contains("id=\"save\""), "nothing that needs a server");
     assert!(!p.folder.join("sw.js").exists());
     assert!(!p.folder.join("l/test-c.html").exists());
     let readme = fs::read_to_string(p.folder.join("READ ME FIRST.txt")).unwrap();
-    assert!(readme.contains("By a") && readme.contains("CC BY 4.0") && !readme.contains("By c"));
+    assert!(readme.contains("By a") && readme.contains("CC BY 4.0") && !readme.contains("By c") && !readme.contains("-voice"));
 }
 
 #[test]
 fn the_zip_has_the_same_files() {
-    let p = make("pack-zip", &["--year", "7", "--video", "both"]);
+    let p = make("pack-zip", &["--year", "7", "--video", "both", "--listen"]);
     let (path, bytes) = p.zip.unwrap();
     assert_eq!(fs::metadata(&path).unwrap().len(), bytes);
     let mut zip = zip::ZipArchive::new(fs::File::open(&path).unwrap()).unwrap();
@@ -158,11 +157,31 @@ fn one_kind_of_video_is_enough() {
     let only = Choice { video: Video::Small, only: vec!["c".into()], ..Choice::default() };
     let p = build(&library, &out, Some("For Ana / Tom"), &only, false).unwrap();
     assert!(p.zip.is_none() && p.folder.ends_with("for-ana-tom"));
-    for (name, bytes) in [("01-circles", 1000), ("01-circles-voice", 400), ("01-circles-slides-newer-phones", 500)] {
-        assert_eq!(fs::metadata(p.folder.join(format!("videos/maths-year-10-circles/{name}.mp4"))).unwrap().len(), bytes);
-    }
+    let videos = p.folder.join("videos/maths-year-10-circles");
+    assert_eq!(fs::metadata(videos.join("01-circles.mp4")).unwrap().len(), 1000);
+    assert_eq!(fs::read_dir(videos).unwrap().count(), 1);
     // Converted lessons stay as they are.
     assert_eq!(fs::metadata(library.join("test/c/lesson.mp4")).unwrap().len(), 3000);
+}
+
+#[test]
+fn voices_and_slides_come_only_when_asked_for() {
+    for (kind, expected) in [
+        ("standard", &[("01-circles", 3000), ("01-circles-voice", 600)][..]),
+        ("small", &[("01-circles", 1000), ("01-circles-slides-newer-phones", 500), ("01-circles-voice", 400)]),
+    ] {
+        let p = make(&format!("pack-listen-{kind}"), &["--unit", "circles", "--listen", "--video", kind]);
+        let videos = p.folder.join("videos/maths-year-10-circles");
+        assert_eq!(fs::read_dir(&videos).unwrap().count(), expected.len());
+        let html = fs::read_to_string(p.folder.join("l/test-c.html")).unwrap();
+        for (name, bytes) in expected {
+            assert_eq!(fs::metadata(videos.join(format!("{name}.mp4"))).unwrap().len(), *bytes);
+            assert!(html.contains(&format!("/{name}.mp4\"")), "{html}");
+        }
+        let readme = fs::read_to_string(p.folder.join("READ ME FIRST.txt")).unwrap();
+        assert!(readme.contains("\"-voice\""));
+        assert_eq!(readme.contains("\"-slides\""), kind == "small");
+    }
 }
 
 #[test]

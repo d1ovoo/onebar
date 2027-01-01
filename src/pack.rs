@@ -45,6 +45,9 @@ pub struct Choice {
     /// Which video files to include
     #[arg(long, value_enum, default_value_t)]
     pub video: Video,
+    /// Also include the voice alone and, with the AV1 videos, the voice with slides
+    #[arg(long)]
+    pub listen: bool,
 }
 
 /// Whether anything is left of this in a file name.
@@ -97,7 +100,6 @@ const README: &str = "HOW TO USE THESE LESSONS WITHOUT INTERNET
 1. If you got a ZIP file, extract (unzip) it first.
 2. Computer: open index.html.
 3. Phone or tablet: open the folder \"videos\" with a file manager (Files, My Files) and tap a lesson.
-   Files ending in \"-voice\" have only the sound.
 4. To pass lessons on: copy this folder to an SD card or USB stick, or send single files from \"videos\"
    with Quick Share or Bluetooth. None of this uses mobile data.
 
@@ -124,6 +126,8 @@ pub fn build(library: &Path, out: &Path, name: Option<&str>, choice: &Choice, zi
             Video::Small => files.retain(|f| f.name == small),
         };
         keep(&mut r.files, SMALL, STANDARD);
+        // The video is on the card already, so these would mostly cost space.
+        r.listen = r.listen.take().filter(|_| choice.listen);
         if let Some(listen) = &mut r.listen {
             keep(&mut listen.sound, SOUND[0], SOUND[1]);
             if choice.video == Video::Standard {
@@ -139,6 +143,13 @@ pub fn build(library: &Path, out: &Path, name: Option<&str>, choice: &Choice, zi
     let folder = out.join(&name);
     site::write(&found, &folder, true)?;
     let mut text = README.to_owned();
+    let listen = || found.iter().filter_map(|(_, r)| r.listen.as_ref());
+    if listen().next().is_some() {
+        text += "\nFiles with \"-voice\" in their name have only the sound.\n";
+    }
+    if listen().any(|l| l.slides.is_some()) {
+        text += "Files with \"-slides\" in their name have the sound and a still picture of each slide.\n";
+    }
     for (_, r) in &found {
         let l = &r.lesson;
         text += &format!("\n{}\n  {}\n  {} {}\n  {}\n", l.title, l.attribution, l.licence, l.licence_url, l.source_url);

@@ -112,8 +112,10 @@ onebar pack --only <lesson-id> --only <lesson-id> --name for-tuesday
 ```
 
 A pack has the files that play on every phone. `--video small` takes the much smaller AV1 files, which only
-newer phones play, and `--video both` takes both. The voice files (`-voice`), the slides for newer phones (`-slides`) and the
-page to read come along in the same way.
+newer phones play, and `--video both` takes both. The page to read is always there.
+
+`--listen` adds the voice alone (`-voice`) and, with `small` or `both`, the voice with slides (`-slides`). They are left
+out otherwise, because the video is on the card already: the voice alone makes a pack about 56% larger.
 
 To give a pack to students:
 
@@ -131,6 +133,8 @@ onebar pack --unit "Plotting coordinates" --video both
 python3 export/zim.py packs/plotting-coordinates plotting-coordinates.zim --title "Plotting coordinates" \
     --creator "Oak National Academy" --licence "Open Government Licence v3.0"
 ```
+
+The `.zim` has what the pack has, so add `--listen` to `onebar pack` if it should have the voices and slides too.
 
 Keep `--video both` here: Kiwix for Linux computers cannot play `lesson.mp4` (H.264), and older phones cannot play `small.mp4`.
 
