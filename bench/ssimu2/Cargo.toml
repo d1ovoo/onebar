@@ -1,0 +1,13 @@
+[package]
+name = "ssimu2"
+version = "0.1.0"
+edition = "2021"
+description = "Benchmark only: SSIMULACRA2 between two raw rgb24 streams"
+
+[dependencies]
+fast-ssim2 = "0.10.1"
+
+[profile.release]
+opt-level = 3
+
+[workspace]

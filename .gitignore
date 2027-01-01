@@ -1,0 +1,7 @@
+target/
+samples/
+out/
+*.mp4
+.env
+lessons/
+site/

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Which one is better?</title>
+<style>
+  :root { --ink: #1d2433; --quiet: #5b6478; --line: #d5dae4; --paper: #fff; --back: #f3f5f9; --accent: #1f5fd0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--back); color: var(--ink); font: 17px/1.5 system-ui, sans-serif; }
+  main { max-width: 1000px; margin: 0 auto; padding: 24px 16px 60px; }
+  h1 { font-size: 26px; margin: 0 0 4px; } p { margin: 6px 0 14px; } .quiet { color: var(--quiet); }
+  .card { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+  .screen { position: relative; background: #000; border-radius: 8px; overflow: hidden; aspect-ratio: 16/9; }
+  .screen video { position: absolute; inset: 0; width: 100%; height: 100%; visibility: hidden; } .screen video.on { visibility: visible; }
+  .voice .screen { aspect-ratio: auto; height: 90px; background: var(--back); } .voice video { display: none; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; } .row > * { flex: 1 1 150px; }
+  button { font: inherit; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); cursor: pointer; }
+  button:hover, button:focus-visible { border-color: var(--accent); outline: 2px solid transparent; box-shadow: 0 0 0 2px #1f5fd033; }
+  button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .now { position: absolute; left: 10px; top: 10px; background: #000a; color: #fff; padding: 2px 10px; border-radius: 6px; z-index: 2; }
+  table { border-collapse: collapse; width: 100%; } td, th { text-align: left; padding: 7px 8px; border-top: 1px solid var(--line); }
+</style>
+<main>
+  <h1>Which one is better?</h1>
+  <p class="quiet" id="step"></p>
+  <div class="card" id="card"></div>
+</main>
+<script>
+const TESTS = /*TESTS*/null, KEY = /*KEY*/null, SECONDS = 12;
+const card = document.getElementById("card"), step = document.getElementById("step"), answers = [];
+let at = 0, videos = [], current = 0, timer;
+
+function show(i, restart) {
+  clearInterval(timer); current = i; const t = TESTS[at], v = videos[i], other = videos[1 - i];
+  // Switching while it plays continues at the same moment, which makes small differences easy to notice.
+  const from = !restart && !other.paused ? other.currentTime : t.start;
+  const say = text => { if (videos[current] === v) card.querySelector(".now").textContent = text; };
+  const failed = () => say(`Video ${i + 1} does not play here. Please open this page in Chrome or Edge.`);
+  other.pause(); v.currentTime = from;
+  if (v.error) setTimeout(failed); else v.onerror = failed;
+  v.play().then(() => say(`Playing ${i + 1}`)).catch(e => { if (e.name !== "AbortError") failed(); });
+  videos.forEach((x, n) => x.classList.toggle("on", n === i));
+  card.querySelectorAll("[data-play]").forEach((b, n) => b.setAttribute("aria-pressed", n === i));
+  card.querySelector(".now").textContent = "Loading";
+  timer = setInterval(() => { if (v.currentTime > t.start + SECONDS) v.currentTime = t.start; }, 100);
+}
+function next(answer) {
+  clearInterval(timer); videos.forEach(v => v.pause()); answers.push(answer); at++;
+  at < TESTS.length ? ask() : finish();
+}
+function ask() {
+  const t = TESTS[at], voice = t.kind === "voice";
+  step.textContent = `Comparison ${at + 1} of ${TESTS.length}: ${voice ? "only sound this time, no picture. Listen to the voice, best with the kind of speaker or earphones students use" : "look at " + t.look}`;
+  card.className = "card " + t.kind;
+  card.innerHTML = `<div class="screen"><span class="now">Not playing</span></div>
+    <div class="row"><button data-play>Play 1</button><button data-play>Play 2</button></div>
+    <p class="quiet">Switch as often as you like. It continues at the same moment.</p>
+    <div class="row"><button data-say="0">1 is better</button><button data-say="-1">No difference</button><button data-say="1">2 is better</button></div>`;
+  videos = t.files.map(f => { const v = document.createElement("video"); v.src = f; v.preload = "auto"; v.playsInline = true; v.muted = !voice; card.querySelector(".screen").append(v); return v; });
+  card.querySelectorAll("[data-play]").forEach((b, n) => b.onclick = () => show(n));
+  card.querySelectorAll("[data-say]").forEach(b => b.onclick = () => next(+b.dataset.say));
+}
+function finish() {
+  const { key, sizes } = JSON.parse(atob(KEY)), count = { picture: { old: 0, new: 0, same: 0 }, voice: { old: 0, new: 0, same: 0 } };
+  const rows = TESTS.map((t, i) => { const w = answers[i] < 0 ? "same" : key[i][answers[i]]; count[t.kind][w]++;
+    return `<tr><td>${i + 1}</td><td>${t.kind}${t.look ? ": " + t.look : ""}</td><td>${{ same: "no difference", old: "the old one", new: "the new one" }[w]}</td></tr>`; }).join("");
+  const line = k => `<p><b>${k === "voice" ? "Voice" : "Pictures"}:</b> new better ${count[k].new}, no difference ${count[k].same}, old better ${count[k].old}</p>`;
+  step.textContent = "Done. This is what you preferred:"; card.className = "card";
+  card.innerHTML = `${line("picture")}${line("voice")}<p>The new files are ${Math.round(100 - sizes.new / sizes.old * 100)}% smaller.</p>
+    <table><tr><th>#</th><th>Compared</th><th>You preferred</th></tr>${rows}</table>`;
+}
+ask();
+</script>

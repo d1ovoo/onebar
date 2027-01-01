@@ -1,0 +1,128 @@
+//! Converts a small made-up source with good, broken and forbidden lessons.
+
+use onebar::library::{records, run, Batch, Summary, CAPTIONS, RECORD};
+use onebar::media;
+use onebar::produce::{Settings, STANDARD};
+use onebar::source::{Entry, Lesson, Source};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+struct Fake {
+    video: PathBuf,
+    downloads: AtomicUsize,
+}
+
+const IDS: [&str; 6] = ["good-1", "broken", "no-derivatives", "blocked", "../escape", "good-2"];
+
+impl Source for Fake {
+    fn name(&self) -> &str {
+        "fake"
+    }
+
+    fn list(&self) -> anyhow::Result<Vec<Entry>> {
+        Ok(IDS
+            .iter()
+            .map(|id| Entry {
+                id: id.to_string(),
+                title: id.to_uppercase(),
+                unit: String::new(),
+                unit_id: String::new(),
+                blocked: (*id == "blocked").then(|| "third-party content".to_owned()),
+            })
+            .collect())
+    }
+
+    fn lesson(&self, e: &Entry) -> anyhow::Result<Lesson> {
+        let licence = if e.id == "no-derivatives" { "CC BY-ND 4.0" } else { "CC BY 4.0" };
+        Ok(Lesson {
+            id: e.id.clone(),
+            source: "fake".into(),
+            title: e.title.clone(),
+            subject: "Maths".into(),
+            years: vec!["7".into()],
+            unit: "Unit".into(),
+            source_url: "https://example.org".into(),
+            licence: licence.into(),
+            licence_url: "https://example.org/licence".into(),
+            attribution: "By someone".into(),
+            third_party: vec![],
+            guidance: vec![],
+        })
+    }
+
+    fn video(&self, e: &Entry, to: &Path) -> anyhow::Result<()> {
+        self.downloads.fetch_add(1, Ordering::Relaxed);
+        if e.id == "broken" {
+            fs::write(to, "this is not a video")?;
+        } else {
+            fs::copy(&self.video, to)?;
+        }
+        Ok(())
+    }
+
+    fn captions(&self, e: &Entry) -> anyhow::Result<Option<String>> {
+        Ok((e.id == "good-1").then(|| "WEBVTT\n".to_owned()))
+    }
+}
+
+#[test]
+fn a_batch_survives_bad_lessons_and_continues_where_it_stopped() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("library");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let video = dir.join("source.mp4");
+    let to = video.to_str().unwrap();
+    media::run([
+        "-f", "lavfi", "-i", "color=white:s=320x180:r=25:d=4", "-f", "lavfi", "-i", "sine=d=4",
+        "-pix_fmt", "yuv420p", to,
+    ])
+    .unwrap();
+    let source = Fake { video, downloads: AtomicUsize::new(0) };
+    let library = dir.join("lessons");
+    let batch = Batch {
+        jobs: 3,
+        limit: None,
+        only: vec![],
+        dry_run: false,
+        settings: Settings { av1_preset: 8, ..Settings::default() },
+    };
+
+    let first = run(&source, &library, &batch).unwrap();
+    assert_eq!(first, Summary { converted: 2, already_done: 0, refused: 2, failed: 2 });
+    let done = records(&library).unwrap();
+    assert_eq!(done.iter().map(|d| d.1.lesson.id.as_str()).collect::<Vec<_>>(), ["good-1", "good-2"]);
+    let folder = library.join("fake/good-1");
+    assert!(folder.join(CAPTIONS).exists() && done[0].1.captions && !done[1].1.captions);
+    // Two files, smallest first, and the attribution travels inside them.
+    let files = &done[0].1.files;
+    assert_eq!(files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["small.mp4", "lesson.mp4"]);
+    assert!(files[0].bytes < files[1].bytes);
+    for f in files {
+        let inside = fs::read(folder.join(&f.name)).unwrap();
+        assert_eq!(inside.len() as u64, f.bytes);
+        assert!(inside.windows(10).any(|w| w == b"By someone"), "{}", f.name);
+    }
+    assert_eq!(done[0].1.lesson.attribution, "By someone");
+    // Nothing half-finished stays behind, and nothing was written outside the library.
+    let mut names: Vec<_> = fs::read_dir(library.join("fake"))
+        .unwrap()
+        .map(|f| f.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["failures.jsonl", "good-1", "good-2", "refused.jsonl"]);
+    assert!(!library.join("escape").exists() && !library.join("escape.part").exists());
+    let failures = fs::read_to_string(library.join("fake/failures.jsonl")).unwrap();
+    assert!(failures.contains("broken") && failures.contains("escape"), "{failures}");
+
+    // As if the computer had been switched off: one lesson half copied, one half converted.
+    fs::write(library.join("fake/good-2").join(STANDARD), "cut off").unwrap();
+    fs::create_dir_all(library.join("fake/good-1.part/work")).unwrap();
+    source.downloads.store(0, Ordering::Relaxed);
+    let second = run(&source, &library, &batch).unwrap();
+    assert_eq!(second, Summary { converted: 1, already_done: 1, refused: 2, failed: 2 });
+    // Only the damaged and the broken lesson are fetched again.
+    assert_eq!(source.downloads.load(Ordering::Relaxed), 2);
+    assert_eq!(records(&library).unwrap().len(), 2);
+    assert!(library.join("fake/good-2").join(RECORD).exists());
+}

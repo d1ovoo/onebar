@@ -1,0 +1,23 @@
+[package]
+name = "onebar"
+version = "0.1.0"
+edition = "2021"
+description = "Turns lesson videos into much smaller versions for slow internet and old phones"
+license = "MIT"
+publish = false
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+fast-ssim2 = "0.10.1"
+rayon = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "3", features = ["json"] }
+
+[dev-dependencies]
+fontdue = "0.9"
+
+# Frame comparison is far too slow without optimisation, also in tests.
+[profile.dev]
+opt-level = 2

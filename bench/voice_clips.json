@@ -1,0 +1,72 @@
+[
+ {
+  "name": "adaptive",
+  "source": "samples/real/adaptive_teaching/source.webm",
+  "start": 30,
+  "seconds": 90,
+  "set": "tune"
+ },
+ {
+  "name": "art",
+  "source": "samples/real/art_perspective/source.webm",
+  "start": 30,
+  "seconds": 90,
+  "set": "tune"
+ },
+ {
+  "name": "chemistry",
+  "source": "samples/real/chemistry_practical/source.webm",
+  "start": 30,
+  "seconds": 90,
+  "set": "tune"
+ },
+ {
+  "name": "log_plots",
+  "source": "samples/real/log_plots/source.webm",
+  "start": 30,
+  "seconds": 90,
+  "set": "tune"
+ },
+ {
+  "name": "maths_arch",
+  "source": "samples/real/maths_architecture/source.webm",
+  "start": 30,
+  "seconds": 90,
+  "set": "tune"
+ },
+ {
+  "name": "sem",
+  "source": "samples/real/sem_lecture/source.webm",
+  "start": 30,
+  "seconds": 90,
+  "set": "tune"
+ },
+ {
+  "name": "blockchain",
+  "source": "samples/real/blockchain_lecture/source.webm",
+  "start": 30,
+  "seconds": 90,
+  "set": "hold"
+ },
+ {
+  "name": "piano",
+  "source": "samples/real/piano_lesson/source.webm",
+  "start": 30,
+  "seconds": 90,
+  "set": "hold"
+ },
+ {
+  "name": "inkscape",
+  "source": "samples/real/inkscape_screen/source.webm",
+  "start": 30,
+  "seconds": 90,
+  "set": "hold"
+ },
+ {
+  "name": "blender",
+  "source": "samples/real/blender_screen/source.webm",
+  "start": 30,
+  "seconds": 90,
+  "set": "hold"
+ }
+]

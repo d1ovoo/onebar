@@ -1,0 +1,19 @@
+[
+ {"name": "adaptive", "source": "samples/real/adaptive_teaching/source.webm", "start": 60, "seconds": 60, "set": "tune", "kind": "drawn explanation"},
+ {"name": "art", "source": "samples/real/art_perspective/source.webm", "start": 15, "seconds": 60, "set": "tune", "kind": "hands moving paper"},
+ {"name": "chemistry", "source": "samples/real/chemistry_practical/source.webm", "start": 60, "seconds": 60, "set": "tune", "kind": "filmed experiment"},
+ {"name": "log_plots", "source": "samples/real/log_plots/source.webm", "start": 120, "seconds": 60, "set": "tune", "kind": "slides"},
+ {"name": "maths_arch", "source": "samples/real/maths_architecture/source.webm", "start": 60, "seconds": 60, "set": "tune", "kind": "hand and drawings"},
+ {"name": "sem", "source": "samples/real/sem_lecture/source.webm", "start": 300, "seconds": 60, "set": "tune", "kind": "teacher and tablet"},
+ {"name": "full_adaptive", "source": "samples/real/adaptive_teaching/source.webm", "start": 0, "seconds": 352, "set": "full", "kind": "whole lesson, for keyframe distance"},
+ {"name": "full_log_plots", "source": "samples/real/log_plots/source.webm", "start": 0, "seconds": 365, "set": "full", "kind": "whole lesson, for keyframe distance"},
+ {"name": "full_sem", "source": "samples/real/sem_lecture/source.webm", "start": 0, "seconds": 600, "set": "full", "kind": "whole lesson, for keyframe distance"},
+ {"name": "full_maths_arch", "source": "samples/real/maths_architecture/source.webm", "start": 0, "seconds": 190, "set": "full", "kind": "whole lesson, for keyframe distance"},
+ {"name": "full_chemistry", "source": "samples/real/chemistry_practical/source.webm", "start": 0, "seconds": 190, "set": "full", "kind": "whole lesson, for keyframe distance"},
+ {"name": "blender", "source": "samples/real/blender_screen/source.webm", "start": 45, "seconds": 60, "set": "tune", "kind": "screen recording"},
+ {"name": "blockchain", "source": "samples/real/blockchain_lecture/source.webm", "start": 30, "seconds": 60, "set": "hold", "kind": "slides with small speaker"},
+ {"name": "piano", "source": "samples/real/piano_lesson/source.webm", "start": 30, "seconds": 60, "set": "hold", "kind": "music lesson", "fps": 10},
+ {"name": "inkscape", "source": "samples/real/inkscape_screen/source.webm", "start": 60, "seconds": 60, "set": "hold", "kind": "screen recording"},
+ {"name": "kettlebell", "source": "samples/real/kettlebell/source.webm", "start": 20, "seconds": 60, "set": "hold", "kind": "exercise outdoors", "fps": 10},
+ {"name": "active", "source": "samples/real/active_learner/source.webm", "start": 30, "seconds": 60, "set": "hold", "kind": "motion graphics"}
+]
