@@ -79,7 +79,10 @@ fn small_oak(path: &str) -> (u16, String, Vec<u8>) {
         "/units/u1/summary" => ok(r#"{"year":7,"unitSlug":"u1"}"#),
         "/lessons/good/summary" => ok(r#"{"lessonTitle":"Good","canonicalUrl":"https://oak/good",
             "subjectTitle":"Maths","units":[],"contentGuidance":[{"contentGuidanceLabel":"Uses scissors"}],
-            "supervisionLevel":"Adult supervision suggested","downloadsAvailable":true}"#),
+            "supervisionLevel":"Adult supervision suggested","downloadsAvailable":true,
+            "keyLearningPoints":[{"keyLearningPoint":"Area is measured in squares."}],
+            "misconceptionsAndCommonMistakes":[{"misconception":"Pupils mix up perimeter and area of rectangles.",
+            "response":"Draw the squares."}]}"#),
         "/lessons/good/assets" => ok(r#"{"oakUrl":"x","attribution":["Photo by A, CC BY 4.0"],
             "assets":[{"type":"video","label":"Video","url":"x"}]}"#),
         "/lessons/twice/assets" => ok(r#"{"oakUrl":"x","assets":[]}"#),
@@ -206,4 +209,94 @@ fn oak_explains_why_a_lesson_is_blocked() {
     let oak = oak(&api);
     let error = oak.lesson(&oak.list().unwrap()[0]).unwrap_err().to_string();
     assert!(error.contains("copyright"), "{error}");
+}
+
+/// Questions of every type for the lesson "good". `pictures` is the address of the picture server.
+fn questions(pictures: &str) -> String {
+    let text = |t: &str| format!(r#"{{"type":"text","content":"{t}"}}"#);
+    let pair = |a: &str, b: &str| format!(r#"{{"matchOption":{},"correctChoice":{}}}"#, text(a), text(b));
+    let picture = |name: &str, more: &str| {
+        format!(r#"{{"url":"{pictures}/{name}.png","width":900,"height":600,"alt":"A shape"{more}}}"#)
+    };
+    let q = |kind: &str, ask: &str, more: &str, answers: &[String]| {
+        format!(
+            r#"{{"question":"{ask}","questionType":"{kind}"{more},"answers":[{}]}}"#, answers.join(",")
+        )
+    };
+    let option = |content: &str, wrong: bool, kind: &str| {
+        format!(r#"{{"type":"{kind}","content":{content},"distractor":{wrong}}}"#)
+    };
+    let shape = picture("shape", r#","attribution":"Shape by B, CC BY 2.0""#);
+    let locked = picture("locked", r#","attribution":"By C, CC BY-ND 2.0""#);
+    let starter = [
+        q("multiple-choice", "Which rectangles have the same area and perimeter?",
+            &format!(r#","questionImage":{shape}"#),
+            &[option("\"<b>4</b>\"", false, "text"), option(&shape, true, "image")]),
+        q("short-answer", "Half is {{ }}", "", &[text("$$1 \\\\over 2$$"), text("0.5")]),
+        q("drawing", "Draw it", "", &[]),
+    ];
+    let exit = [
+        q("match", "Match", "", &[pair("a", "1"), pair("b", "2")]),
+        q("order", "Sort", "", &[
+            r#"{"order":2,"type":"text","content":"last"}"#.into(),
+            r#"{"order":1,"type":"text","content":"first"}"#.into(),
+        ]),
+        q("multiple-choice", "Locked?", &format!(r#","questionImage":{locked}"#), &[option("\"x\"", false, "text")]),
+        q("multiple-choice", "Gone?", &format!(r#","questionImage":{}"#, picture("gone", "")), &[]),
+        q("multiple-choice", "None right?", "", &[option("\"x\"", true, "text"), option("\"y\"", true, "text")]),
+    ];
+    format!(
+        r#"[{{"lessonSlug":"good","lessonTitle":"Good","starterQuiz":[{}],"exitQuiz":[{}]}}]"#,
+        starter.join(","), exit.join(",")
+    )
+}
+
+#[test]
+fn quizzes_are_kept_small_with_their_pictures_and_credits() {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("oak-quiz");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("shape.png");
+    onebar::media::run([
+        "-f", "lavfi", "-i", "testsrc=s=900x600:d=1", "-frames:v", "1", file.to_str().unwrap(),
+    ])
+    .unwrap();
+    let shape = std::fs::read(&file).unwrap();
+    let (pictures, fetched) = server(move |p, _| match p {
+        "/shape.png" => (200, String::new(), shape.clone()),
+        _ => (404, String::new(), Vec::new()),
+    });
+    let (api, seen) = server(move |p, _| match p {
+        p if p.contains("/questions") && p.contains("offset=300") => ok("[]"),
+        p if p.contains("/questions") => ok(&questions(&pictures)),
+        _ => small_oak(p),
+    });
+    let oak = oak(&api);
+    let list = oak.list().unwrap();
+    oak.lesson(&list[0]).unwrap();
+    let before = seen.lock().unwrap().len();
+    let quiz = oak.quiz(&list[0], &dir).unwrap().unwrap();
+    assert_eq!(oak.quiz(&list[2], &dir).unwrap(), None);
+    // Two pages for the whole subject; the summary was already there.
+    assert_eq!(seen.lock().unwrap().len(), before + 2);
+
+    assert_eq!((quiz.starter.len(), quiz.exit.len()), (2, 2));
+    assert_eq!(quiz.exit[1].answer, onebar::quiz::Answer::Order(vec!["first".into(), "last".into()]));
+    assert_eq!(quiz.images.len(), 1, "the same picture is kept once");
+    let image = &quiz.images[0];
+    assert_eq!((image.w, image.h, image.credit.as_str()), (480, 320, "Shape by B, CC BY 2.0"));
+    assert!(std::fs::read(dir.join("q1.webp")).unwrap().starts_with(b"RIFF"));
+    let reasons = ["unknown question type", "does not allow changed copies", "missing at Oak", "no right answer"];
+    assert_eq!(quiz.skipped.len(), 4);
+    for (skipped, reason) in quiz.skipped.iter().zip(reasons) {
+        assert!(skipped.contains(reason), "{skipped}");
+    }
+    // Pictures come without the key, and forbidden ones are not even fetched.
+    let fetched = fetched.lock().unwrap();
+    assert_eq!(*fetched, [("/shape.png".to_owned(), None), ("/gone.png".to_owned(), None)]);
+
+    let script = quiz.script();
+    for part in ["&lt;b&gt;4", "\"1/2\",\"0.5\"", "\"n\":0", "Shape by B", "Draw the squares"] {
+        assert!(script.contains(part), "{part} is missing in {script}");
+    }
 }

@@ -1,12 +1,15 @@
 //! Converts many lessons, each exactly once, into a folder the website is made from:
-//! `<library>/<source>/<lesson id>/` with the videos, `lesson.json` and maybe `captions.vtt`.
+//! `<library>/<source>/<lesson id>/` with the videos, `lesson.json` and maybe `captions.vtt`
+//! and `quiz.json` with its pictures.
 //!
 //! A run can be stopped at any time and started again. Lessons that fail are written to
 //! `failures.jsonl` and tried again in the next run; the others go on.
 
 use crate::produce::{produce, Settings, VideoFile};
+use crate::quiz::{self, Quiz, QUIZ};
 use crate::source::{check_licence, Entry, Lesson, Source};
 use anyhow::{bail, Context, Result};
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -118,12 +121,13 @@ pub fn run(source: &dyn Source, library: &Path, batch: &Batch) -> Result<Summary
         Ok(writeln!(f, "{line}")?)
     };
     // These describe the latest run only.
-    for file in ["failures.jsonl", "refused.jsonl"] {
+    for file in ["failures.jsonl", "refused.jsonl", "quiz-skipped.jsonl"] {
         let _ = fs::remove_file(root.join(file));
     }
 
     let mut summary = Summary::default();
     let mut todo = Vec::new();
+    let mut without_quiz = Vec::new();
     for (position, entry) in source.list()?.into_iter().enumerate() {
         if !batch.only.is_empty() && !batch.only.contains(&entry.id) {
             continue;
@@ -133,6 +137,9 @@ pub fn run(source: &dyn Source, library: &Path, batch: &Batch) -> Result<Summary
             log("refused.jsonl", &entry, reason.clone())?;
         } else if safe_id(&entry.id).is_ok() && finished(&root.join(&entry.id)).is_some() {
             summary.already_done += 1;
+            if !root.join(&entry.id).join(QUIZ).exists() {
+                without_quiz.push(entry);
+            }
         } else {
             todo.push((position, entry));
         }
@@ -149,6 +156,9 @@ pub fn run(source: &dyn Source, library: &Path, batch: &Batch) -> Result<Summary
     if batch.dry_run {
         return Ok(summary);
     }
+
+    // Lessons from before there were quizzes. Their videos are not touched.
+    without_quiz.par_iter().for_each(|e| add_quiz(source, e, &root.join(&e.id)));
 
     let next = AtomicUsize::new(0);
     let shared = Mutex::new(summary);
@@ -186,7 +196,31 @@ pub fn run(source: &dyn Source, library: &Path, batch: &Batch) -> Result<Summary
             });
         }
     });
+    let mut skipped = Vec::new();
+    for entry in without_quiz.iter().chain(todo.iter().map(|t| &t.1)) {
+        for reason in Quiz::read(&root.join(&entry.id)).map(|q| q.skipped).unwrap_or_default() {
+            log("quiz-skipped.jsonl", entry, reason.clone())?;
+            skipped.push(reason);
+        }
+    }
+    for (reason, n) in quiz::reasons(&skipped) {
+        println!("{n} quiz questions left out: {reason}");
+    }
     Ok(shared.into_inner().expect("not poisoned"))
+}
+
+/// A lesson is useful without its quiz, so problems here never stop it. The next run tries again.
+fn add_quiz(source: &dyn Source, entry: &Entry, folder: &Path) {
+    let result = source.quiz(entry, folder).and_then(|quiz| {
+        if let Some(q) = quiz {
+            // Written last: it means that all pictures are there.
+            fs::write(folder.join(QUIZ), serde_json::to_vec(&q)?)?;
+        }
+        Ok(())
+    });
+    if let Err(e) = result {
+        println!("{}: no quiz yet, {e:#}", entry.id);
+    }
 }
 
 /// The licence does not allow using this lesson. Trying again would not help.
@@ -221,6 +255,7 @@ fn one(
         if let Some(text) = &captions {
             fs::write(part.join(CAPTIONS), text)?;
         }
+        add_quiz(source, entry, &part);
         let record = Record {
             lesson,
             position,

@@ -60,6 +60,36 @@ fn ffprobe_json(path: &Path, args: &[&str]) -> Result<Value> {
     Ok(serde_json::from_slice(&out.stdout)?)
 }
 
+/// Saves a picture as a small WebP on white, at most `side` pixels wide and high. Returns its size.
+/// Drawings are often smaller without loss and photos never are, so both are tried.
+pub fn small_picture(from: &Path, to: &Path, side: u32) -> Result<(u32, u32)> {
+    let filter = format!(
+        "[0]format=rgba,split[a][b];[a]drawbox=c=white:t=fill:replace=1[w];[w][b]overlay=format=auto,\
+         scale='min({side},iw)':'min({side},ih)':force_original_aspect_ratio=decrease:flags=lanczos,format=rgb24"
+    );
+    let other = to.with_extension("lossless.webp");
+    for (lossless, quality, file) in [("0", "50", to), ("1", "100", other.as_path())] {
+        let mut args: Vec<&OsStr> = vec!["-i".as_ref(), from.as_ref()];
+        args.extend(
+            [
+                "-filter_complex", &filter, "-frames:v", "1", "-c:v", "libwebp", "-lossless", lossless,
+                "-quality", quality, "-compression_level", "6",
+            ]
+            .map(OsStr::new),
+        );
+        args.push(file.as_ref());
+        run(args)?;
+    }
+    if std::fs::metadata(&other)?.len() < std::fs::metadata(to)?.len() {
+        std::fs::rename(&other, to)?;
+    } else {
+        std::fs::remove_file(&other)?;
+    }
+    let json = ffprobe_json(to, &["-show_streams"])?;
+    let side = |name: &str| json["streams"][0][name].as_u64().filter(|n| *n > 0).map(|n| n as u32);
+    Ok((side("width").context("empty picture")?, side("height").context("empty picture")?))
+}
+
 fn number(v: &Value) -> Option<f64> {
     v.as_f64().or_else(|| v.as_str()?.parse().ok())
 }

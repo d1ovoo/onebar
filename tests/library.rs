@@ -3,14 +3,16 @@
 use onebar::library::{records, run, Batch, Summary, CAPTIONS, RECORD};
 use onebar::media;
 use onebar::produce::{Settings, STANDARD};
+use onebar::quiz::{Answer, Question, Quiz, QUIZ};
 use onebar::source::{Entry, Lesson, Source};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 struct Fake {
     video: PathBuf,
     downloads: AtomicUsize,
+    quiz_works: AtomicBool,
 }
 
 const IDS: [&str; 6] = ["good-1", "broken", "no-derivatives", "blocked", "../escape", "good-2"];
@@ -64,6 +66,13 @@ impl Source for Fake {
     fn captions(&self, e: &Entry) -> anyhow::Result<Option<String>> {
         Ok((e.id == "good-1").then(|| "WEBVTT\n".to_owned()))
     }
+
+    fn quiz(&self, _: &Entry, _: &Path) -> anyhow::Result<Option<Quiz>> {
+        anyhow::ensure!(self.quiz_works.load(Ordering::Relaxed), "no internet");
+        let question = Question { ask: "1 + 1?".into(), image: None, answer: Answer::Short(vec!["2".into()]) };
+        let skipped = vec!["too strange: Why?".into()];
+        Ok(Some(Quiz { exit: vec![question], skipped, ..Quiz::default() }))
+    }
 }
 
 #[test]
@@ -78,7 +87,7 @@ fn a_batch_survives_bad_lessons_and_continues_where_it_stopped() {
         "-pix_fmt", "yuv420p", to,
     ])
     .unwrap();
-    let source = Fake { video, downloads: AtomicUsize::new(0) };
+    let source = Fake { video, downloads: AtomicUsize::new(0), quiz_works: AtomicBool::new(false) };
     let library = dir.join("lessons");
     let batch = Batch {
         jobs: 3,
@@ -125,4 +134,15 @@ fn a_batch_survives_bad_lessons_and_continues_where_it_stopped() {
     assert_eq!(source.downloads.load(Ordering::Relaxed), 2);
     assert_eq!(records(&library).unwrap().len(), 2);
     assert!(library.join("fake/good-2").join(RECORD).exists());
+
+    // Quizzes that could not be fetched never stopped a lesson, and are added without its video.
+    assert!(!folder.join(QUIZ).exists());
+    source.quiz_works.store(true, Ordering::Relaxed);
+    source.downloads.store(0, Ordering::Relaxed);
+    let third = run(&source, &library, &batch).unwrap();
+    assert_eq!((third.converted, third.already_done), (0, 2));
+    assert_eq!(source.downloads.load(Ordering::Relaxed), 1, "only the broken lesson");
+    assert_eq!(Quiz::read(&folder).unwrap().exit.len(), 1);
+    let left_out = fs::read_to_string(library.join("fake/quiz-skipped.jsonl")).unwrap();
+    assert_eq!(left_out.lines().count(), 2, "{left_out}");
 }

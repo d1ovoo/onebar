@@ -7,6 +7,7 @@
 use crate::convert::fresh_folder;
 use crate::library::{self, Record, CAPTIONS};
 use crate::produce::VideoFile;
+use crate::quiz::Quiz;
 use anyhow::{bail, Result};
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -17,6 +18,8 @@ use std::path::Path;
 const CSS: &str = include_str!("../web/style.css");
 const JS: &str = include_str!("../web/app.js");
 const WORKER: &str = include_str!("../web/sw.js");
+const PLAYER: &str = include_str!("../web/quiz.js");
+const QUESTIONS: &str = "questions.js";
 
 /// Cover colours, dark enough for white text. Unknown subjects get one of them by name.
 const COVERS: [(&str, &str); 14] = [
@@ -189,7 +192,7 @@ fn home(subjects: &BTreeMap<String, Years>, records: &[&Record]) -> String {
             cover(subject), esc(subject), esc(&years_text(&names)), count(total)
         );
     }
-    b + "</div>"
+    b + "</div><div id=\"review\"></div>"
 }
 
 fn subject_page(subject: &str, years: &Years) -> String {
@@ -235,7 +238,7 @@ fn year_page(subject: &str, year: &Year, lessons: &[&Record]) -> String {
     b
 }
 
-fn lesson_page(r: &Record, captions: Option<&str>) -> String {
+fn lesson_page(r: &Record, captions: Option<&str>, quiz: Option<&Quiz>) -> String {
     let l = &r.lesson;
     let media = format!("../media/{}/{}/", l.source, l.id);
     let mut b = format!("<h1>{}</h1>", esc(&l.title));
@@ -270,6 +273,16 @@ fn lesson_page(r: &Record, captions: Option<&str>) -> String {
          <p><button class=\"plain\">Use the older format ({})</button></p></details>",
         mb(small), mb(standard), minutes(r.duration_s), mb(standard)
     );
+    if let Some(q) = quiz {
+        let bytes = PLAYER.len() + q.script().len();
+        let bytes = bytes as u64 + q.images.iter().map(|i| i.bytes).sum::<u64>();
+        let _ = write!(
+            b,
+            "<div id=\"quiz\" data-media=\"{media}\" data-pictures=\"{}\" hidden><p><button>Open the quiz \
+             ({} question{}, {} KB)</button></p></div>",
+            q.images.len(), q.questions(), if q.questions() == 1 { "" } else { "s" }, bytes.div_ceil(1000)
+        );
+    }
     if let Some(vtt) = captions {
         b += "<details><summary>Read the lesson as text</summary>";
         for p in spoken_text(vtt) {
@@ -332,8 +345,13 @@ pub fn build(library: &Path, out: &Path) -> Result<usize> {
         let to = out.join("media").join(&r.lesson.source).join(&r.lesson.id);
         fs::create_dir_all(&to)?;
         let captions = r.captions.then(|| fs::read_to_string(folder.join(CAPTIONS))).transpose()?;
+        let quiz = Quiz::read(folder).filter(|q| q.questions() > 0);
+        if let Some(q) = &quiz {
+            fs::write(to.join(QUESTIONS), q.script())?;
+        }
         let names = r.files.iter().map(|f| f.name.as_str());
-        for name in names.chain(captions.is_some().then_some(CAPTIONS)) {
+        let pictures = quiz.iter().flat_map(|q| &q.images).map(|i| i.file.as_str());
+        for name in names.chain(captions.is_some().then_some(CAPTIONS)).chain(pictures) {
             // A second name for the same data on disk; a copy only where that is impossible.
             if fs::hard_link(folder.join(name), to.join(name)).is_err() {
                 fs::copy(folder.join(name), to.join(name))?;
@@ -344,7 +362,7 @@ pub fn build(library: &Path, out: &Path) -> Result<usize> {
         let back = format!("../s/{}-{}.html", slug(&l.subject), slug(&year.1));
         let html = page(
             "../", &l.title, Some(cover(&l.subject)), Some((&back, &l.subject)),
-            &lesson_page(r, captions.as_deref()),
+            &lesson_page(r, captions.as_deref(), quiz.as_ref()),
         );
         fs::write(out.join("l").join(format!("{}.html", address(r))), html)?;
     }
@@ -364,11 +382,12 @@ pub fn build(library: &Path, out: &Path) -> Result<usize> {
     let saved = page("", "Saved lessons", None, Some(("index.html", "subjects")), SAVED);
     // A new version number makes phones fetch the new home page and script.
     let mut version = DefaultHasher::new();
-    (&home, &saved, CSS, JS, WORKER).hash(&mut version);
+    (&home, &saved, CSS, JS, WORKER, PLAYER).hash(&mut version);
     fs::write(out.join("index.html"), home)?;
     fs::write(out.join("saved.html"), saved)?;
     fs::write(out.join("style.css"), CSS)?;
     fs::write(out.join("app.js"), JS)?;
+    fs::write(out.join("quiz.js"), PLAYER)?;
     fs::write(out.join("sw.js"), WORKER.replace("VERSION", &format!("{:x}", version.finish())))?;
     Ok(found.len())
 }
