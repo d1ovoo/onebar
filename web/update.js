@@ -44,6 +44,8 @@
   // Reviews of a lesson that lost its quiz cannot be done. They are hidden, not deleted: it may return.
   function pause(url, off) {
     var lesson = /([^\/]+)\.html$/.exec(url)[1];
+    // A bad connection would bring back the old page, and the quiz with it.
+    if (off) caches.open('quiz').then(function (c) { return c.delete(url); }).catch(function () {});
     for (var i = 0; i < localStorage.length; i++) {
       var name = localStorage.key(i), all = name.indexOf('onebar-cards-') === 0 && JSON.parse(localStorage.getItem(name));
       if (!all || !all[lesson] || !!all[lesson].off === off) continue;
