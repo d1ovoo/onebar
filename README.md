@@ -25,6 +25,9 @@ Build with `cargo build --release`. The program is then `target/release/onebar`.
 Results go to `lessons/oak/<lesson>/`. Runs can be stopped at any time; the same command continues. Failed
 lessons are in `failures.jsonl` and lessons with an unsuitable licence in `refused.jsonl`.
 
+Oak's lesson data is kept in `lessons/.cache/oak/`, so later runs ask only for videos. `--refresh` fetches it
+again, for example to see new lessons or changed licences.
+
 ## Other lessons
 
 Give each lesson a folder with the video as `source.<ext>` and a `source.json`, then run

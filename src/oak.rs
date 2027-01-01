@@ -5,23 +5,35 @@
 //! sentence and a link to the licence. Third-party material keeps its own licence. The limit is
 //! 1000 requests per hour.
 //! <https://www.thenational.academy/legal/terms-and-conditions-api-version>
+//!
+//! To stay far below that limit, everything except the videos is fetched for a whole subject at
+//! once and kept in a cache folder:
+//!
+//! | File | Requests |
+//! |---|---|
+//! | `bulk-<date>.zip`: curriculum, summaries, transcripts | 1 per subject and phase |
+//! | `<key stage>-licences.json`: Oak's licence check | 1 |
+//! | `<key stage>-videos.json`: which lessons have a video, third-party credits | 1 per 300 |
+
+mod bulk;
 
 use crate::source::{Entry, Lesson, Source};
 use anyhow::{anyhow, bail, Context, Result};
+use bulk::{Details, Listed};
 use serde::de::DeserializeOwned;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::{self, Read};
-use std::path::Path;
-use std::sync::Mutex;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::thread::sleep;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use ureq::http::{header, HeaderMap, Response};
 use ureq::{Agent, Body};
 
-pub const API: &str = "https://open-api.thenational.academy/api/v0";
+pub const API: &str = "https://open-api.thenational.academy/api";
 pub const KEY_VARIABLE: &str = "OAK_API_KEY";
 const LICENCE: &str = "Open Government Licence v3.0";
 const LICENCE_URL: &str =
@@ -50,51 +62,31 @@ pub struct Oak {
     subject: String,
     /// Waiting time after a failed try. Shorter in tests.
     pause: Duration,
-    /// School year of each unit, which takes a separate request.
-    years: Mutex<HashMap<String, String>>,
+    cache: PathBuf,
+    /// Fetch everything again instead of using the cache.
+    refresh: bool,
+    catalogue: OnceLock<Catalogue>,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct UnitLessons {
-    unit_slug: String,
-    unit_title: String,
-    lessons: Vec<LessonName>,
+/// What `list` learned about all lessons of the subject.
+#[derive(Debug)]
+struct Catalogue {
+    lessons: HashMap<String, Listed>,
+    /// Only lessons that have a video.
+    videos: BTreeMap<String, Video>,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct LessonName {
-    lesson_slug: String,
-    lesson_title: String,
-}
-
-#[derive(Deserialize)]
-struct UnitSummary {
-    /// A number, or text such as "All years".
-    year: serde_json::Value,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Summary {
-    lesson_title: String,
-    canonical_url: String,
-    subject_title: String,
-    content_guidance: Option<Vec<Guidance>>,
-    supervision_level: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Guidance {
-    content_guidance_label: String,
-}
-
-#[derive(Deserialize)]
-struct Assets {
-    #[serde(default)]
+#[derive(Debug, Serialize, Deserialize)]
+struct Video {
+    /// Credits for third-party material.
     attribution: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Assets {
+    lesson_slug: String,
+    attribution: Option<Vec<String>>,
     #[serde(default)]
     assets: Vec<Asset>,
 }
@@ -111,7 +103,7 @@ struct Transcript {
 }
 
 impl Oak {
-    pub fn new(key_stage: &str, subject: &str) -> Result<Self> {
+    pub fn new(key_stage: &str, subject: &str, cache: &Path) -> Result<Self> {
         let key = std::env::var(KEY_VARIABLE).unwrap_or_default();
         if key.trim().is_empty() {
             bail!(
@@ -119,11 +111,18 @@ impl Oak {
                  environment variable {KEY_VARIABLE}"
             );
         }
-        Ok(Self::at(API, key.trim(), key_stage, subject, Duration::from_secs(5)))
+        Ok(Self::at(API, key.trim(), key_stage, subject, cache, Duration::from_secs(5)))
     }
 
     /// For tests against a local server.
-    pub fn at(api: &str, key: &str, key_stage: &str, subject: &str, pause: Duration) -> Self {
+    pub fn at(
+        api: &str,
+        key: &str,
+        key_stage: &str,
+        subject: &str,
+        cache: &Path,
+        pause: Duration,
+    ) -> Self {
         // Without time limits, one silent connection could stop a run that takes days.
         let patient = || {
             Agent::config_builder()
@@ -140,19 +139,29 @@ impl Oak {
             key_stage: key_stage.to_owned(),
             subject: subject.to_owned(),
             pause,
-            years: Mutex::default(),
+            cache: cache.to_owned(),
+            refresh: false,
+            catalogue: OnceLock::new(),
         }
     }
 
+    /// Fetch everything again instead of using the cache.
+    pub fn refresh(mut self, yes: bool) -> Self {
+        self.refresh = yes;
+        self
+    }
+
     /// Asks the API, waiting when the hourly limit is reached and trying again after short failures.
-    fn ask(&self, path: &str) -> Result<Response<Body>> {
+    /// Sends `json` if there is any.
+    fn ask(&self, path: &str, json: Option<&serde_json::Value>) -> Result<Response<Body>> {
         let mut problem = anyhow!("not tried");
         for attempt in 0..TRIES {
-            let sent = self
-                .agent
-                .get(format!("{}{path}", self.api))
-                .header(header::AUTHORIZATION, format!("Bearer {}", self.key.0))
-                .call();
+            let url = format!("{}{path}", self.api);
+            let key = format!("Bearer {}", self.key.0);
+            let sent = match json {
+                None => self.agent.get(url).header(header::AUTHORIZATION, key).call(),
+                Some(json) => self.agent.post(url).header(header::AUTHORIZATION, key).send_json(json),
+            };
             let mut response = match sent {
                 Ok(r) => r,
                 Err(e) => {
@@ -184,47 +193,175 @@ impl Oak {
     }
 
     fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
-        self.ask(path)?
-            .body_mut()
-            .with_config()
-            .limit(200 << 20)
-            .read_json()
-            .with_context(|| format!("unexpected answer for {path}"))
+        parse(&mut self.ask(path, None)?, path)
     }
 
-    /// Collects all pages of a list. `add` returns how many lessons a page held.
-    fn pages<T: DeserializeOwned>(
-        &self,
-        what: &str,
-        mut add: impl FnMut(T) -> usize,
-    ) -> Result<()> {
+    /// Collects all pages of something that Oak lists for a whole key stage and subject.
+    fn pages<T: DeserializeOwned>(&self, what: &str, query: &str) -> Result<Vec<T>> {
+        let mut all = Vec::new();
         for page in 0.. {
             let path = format!(
-                "/key-stages/{}/subject/{}/{what}?limit={PAGE}&offset={}",
+                "/v1/key-stages/{}/subject/{}/{what}?{query}limit={PAGE}&offset={}",
                 self.key_stage,
                 self.subject,
                 page * PAGE
             );
-            // A page can hold fewer lessons than asked for, so only an empty one is the end.
-            if add(self.get(&path)?) == 0 {
+            let mut response = self.ask(&path, None)?;
+            // Oak leaves out blocked lessons after counting, so a short page is not the end.
+            let more = has_next_page(response.headers());
+            all.extend(parse::<Vec<T>>(&mut response, &path)?);
+            if !more {
                 break;
             }
         }
-        Ok(())
+        Ok(all)
     }
 
-    fn year(&self, unit: &str) -> Result<String> {
-        if let Some(y) = self.years.lock().expect("not poisoned").get(unit) {
-            return Ok(y.clone());
-        }
-        let summary: UnitSummary = self.get(&format!("/units/{unit}/summary"))?;
-        let year = match summary.year {
-            serde_json::Value::String(s) => s,
-            other => other.to_string(),
+    /// Oak's name for a subject in the bulk files, for example `maths-secondary`.
+    fn sequence(&self) -> Result<String> {
+        let phase = match self.key_stage.as_str() {
+            "ks1" | "ks2" => "primary",
+            "ks3" | "ks4" => "secondary",
+            other => bail!("unknown key stage {other}; use ks1, ks2, ks3 or ks4"),
         };
-        self.years.lock().expect("not poisoned").insert(unit.to_owned(), year.clone());
-        Ok(year)
+        // Part of a path and of web addresses.
+        if self.subject.is_empty() || !self.subject.chars().all(|c| c.is_ascii_lowercase() || c == '-') {
+            bail!("unknown subject {}; use a name such as maths or physical-education", self.subject);
+        }
+        Ok(format!("{}-{phase}", self.subject))
     }
+
+    /// The bulk file, from the cache if possible. A new one replaces the whole folder, so that the
+    /// other files in it are never older than the bulk file.
+    fn bulk(&self, sequence: &str) -> Result<PathBuf> {
+        let folder = self.cache.join(sequence);
+        if !self.refresh {
+            let files = fs::read_dir(&folder).into_iter().flatten().filter_map(|f| Some(f.ok()?.path()));
+            for file in files.filter(|p| p.extension().is_some_and(|e| e == "zip")) {
+                if bulk::check(&file, sequence).is_ok() {
+                    let name = file.file_stem().unwrap_or_default().to_string_lossy();
+                    let date = name.trim_start_matches("bulk-");
+                    println!("Using Oak's lesson data from {date}; --refresh fetches it again");
+                    return Ok(file);
+                }
+            }
+        }
+        fs::create_dir_all(&self.cache)
+            .with_context(|| format!("cannot create {}", self.cache.display()))?;
+        let part = self.cache.join(format!("{sequence}-{}.part", std::process::id()));
+        let json = serde_json::json!({ "subjects": [sequence] });
+        let body = self.ask("/bulk", Some(&json))?.into_body();
+        let saved = save(body, &part).context("cannot download Oak's bulk file");
+        if let Err(e) = saved.and_then(|()| bulk::check(&part, sequence)) {
+            let _ = fs::remove_file(&part);
+            return Err(e);
+        }
+        if folder.exists() {
+            fs::remove_dir_all(&folder)?;
+        }
+        fs::create_dir_all(&folder)?;
+        let file = folder.join(format!("bulk-{}.zip", today()));
+        fs::rename(&part, &file)?;
+        Ok(file)
+    }
+
+    /// Reads a list stored next to the bulk file, or fetches and stores it.
+    fn stored<T: Serialize + DeserializeOwned>(
+        &self,
+        bulk: &Path,
+        name: &str,
+        fetch: impl FnOnce() -> Result<T>,
+    ) -> Result<T> {
+        let file = bulk.with_file_name(format!("{}-{name}.json", self.key_stage));
+        let found = fs::read(&file).ok().and_then(|text| serde_json::from_slice(&text).ok());
+        if let Some(known) = found {
+            return Ok(known);
+        }
+        let new = fetch()?;
+        let part = file.with_extension("part");
+        fs::write(&part, serde_json::to_vec(&new)?)?;
+        fs::rename(&part, &file)?;
+        Ok(new)
+    }
+
+    /// Oak's licence check. It leaves out lessons it does not know.
+    fn licences(&self, lessons: &[Listed]) -> Result<BTreeMap<String, String>> {
+        if lessons.is_empty() {
+            return Ok(BTreeMap::new());
+        }
+        let path = "/v1/lessons/check-restricted";
+        let ids: Vec<&str> = lessons.iter().map(|l| l.id.as_str()).collect();
+        parse(&mut self.ask(path, Some(&serde_json::json!({ "lessonSlugs": ids })))?, path)
+    }
+
+    /// What `list` learned about a lesson.
+    fn known(&self, entry: &Entry) -> Result<(&Catalogue, &Listed)> {
+        let catalogue = self.catalogue.get().context("the lessons were not listed yet")?;
+        let listed = catalogue.lessons.get(&entry.id).context("the lesson is not in Oak's list")?;
+        Ok((catalogue, listed))
+    }
+
+    fn videos(&self) -> Result<BTreeMap<String, Video>> {
+        let all: Vec<Assets> = self.pages("assets", "type=video&")?;
+        Ok(all
+            .into_iter()
+            .filter(|l| l.assets.iter().any(|a| a.kind == "video"))
+            .map(|l| (l.lesson_slug, Video { attribution: l.attribution.unwrap_or_default() }))
+            .collect())
+    }
+}
+
+fn parse<T: DeserializeOwned>(response: &mut Response<Body>, path: &str) -> Result<T> {
+    response
+        .body_mut()
+        .with_config()
+        .limit(200 << 20)
+        .read_json()
+        .with_context(|| format!("unexpected answer for {path}"))
+}
+
+fn has_next_page(headers: &HeaderMap) -> bool {
+    headers
+        .get_all(header::LINK)
+        .iter()
+        .filter_map(|l| l.to_str().ok())
+        .any(|l| l.contains("rel=\"next\""))
+}
+
+/// Saves a download and checks that it is complete.
+fn save(mut body: Body, to: &Path) -> Result<()> {
+    let expected = body.content_length();
+    let mut file = File::create(to)?;
+    let copied = io::copy(&mut body.as_reader().take(20 << 30), &mut file)?;
+    if copied == 0 || expected.is_some_and(|e| e != copied) {
+        bail!("the download was cut off");
+    }
+    Ok(())
+}
+
+/// The date in UTC, such as 2027-01-31.
+fn today() -> String {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    date(now.as_secs() / 86400)
+}
+
+/// The date that many days after 1 January 1970.
+fn date(mut days: u64) -> String {
+    let leap = |y: u64| y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    let mut year = 1970;
+    while days >= 365 + u64::from(leap(year)) {
+        days -= 365 + u64::from(leap(year));
+        year += 1;
+    }
+    let mut month = 1;
+    for length in [31, 28 + u64::from(leap(year)), 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] {
+        if days < length {
+            break;
+        }
+        days -= length;
+        month += 1;
+    }
+    format!("{year}-{month:02}-{:02}", days + 1)
 }
 
 /// Time until the request limit starts again, from Oak's headers (milliseconds since 1970).
@@ -250,84 +387,79 @@ impl Source for Oak {
     }
 
     fn list(&self) -> Result<Vec<Entry>> {
-        let mut status: HashMap<String, String> = HashMap::new();
-        self.pages("check-restricted", |page: HashMap<String, String>| {
-            let n = page.len();
-            status.extend(page);
-            n
-        })?;
-        // A lesson can be part of several units. The first one names it.
-        let mut order = Vec::new();
-        let mut entries: BTreeMap<String, Entry> = BTreeMap::new();
-        self.pages("lessons", |units: Vec<UnitLessons>| {
-            let mut n = 0;
-            for unit in units {
-                for lesson in unit.lessons {
-                    n += 1;
-                    let id = lesson.lesson_slug;
-                    if entries.contains_key(&id) {
-                        continue;
+        let sequence = self.sequence()?;
+        let file = self.bulk(&sequence)?;
+        let lessons = bulk::read(&file, &sequence, &self.key_stage)?;
+        let licences = self.stored(&file, "licences", || self.licences(&lessons))?;
+        let videos = self.stored(&file, "videos", || self.videos())?;
+        let entries = lessons
+            .iter()
+            .map(|l| {
+                let restricted = l.details.as_ref().is_some_and(|d| d.restricted);
+                // Only a clear yes counts.
+                let blocked = match licences.get(&l.id).map(String::as_str) {
+                    Some("ogl-compatible") if !restricted => None,
+                    Some("ogl-compatible") => {
+                        Some("Oak's bulk file marks it as restricted (third-party content)".to_owned())
                     }
-                    // Only a clear yes counts.
-                    let blocked = match status.get(&id).map(String::as_str) {
-                        Some("ogl-compatible") => None,
-                        Some(s) => Some(format!("Oak marks it as {s} (third-party content)")),
-                        None => Some("Oak gives no licence status for it".to_owned()),
-                    };
-                    order.push(id.clone());
-                    entries.insert(
-                        id.clone(),
-                        Entry {
-                            id,
-                            title: lesson.lesson_title,
-                            unit: unit.unit_title.clone(),
-                            unit_id: unit.unit_slug.clone(),
-                            blocked,
-                        },
-                    );
+                    Some(s) => Some(format!("Oak marks it as {s} (third-party content)")),
+                    None => Some("Oak gives no licence status for it".to_owned()),
+                };
+                Entry {
+                    id: l.id.clone(),
+                    title: l.title.clone(),
+                    unit: l.unit.clone(),
+                    unit_id: l.unit_id.clone(),
+                    blocked,
                 }
-            }
-            n
-        })?;
-        Ok(order.iter().filter_map(|id| entries.remove(id)).collect())
+            })
+            .collect();
+        let lessons = lessons.into_iter().map(|l| (l.id.clone(), l)).collect();
+        let _ = self.catalogue.set(Catalogue { lessons, videos });
+        Ok(entries)
     }
 
     fn lesson(&self, entry: &Entry) -> Result<Lesson> {
-        let summary: Summary = self.get(&format!("/lessons/{}/summary", entry.id))?;
-        let assets: Assets = self.get(&format!("/lessons/{}/assets?type=video", entry.id))?;
-        if !assets.assets.iter().any(|a| a.kind == "video") {
-            bail!("the lesson has no video");
-        }
+        let (catalogue, listed) = self.known(entry)?;
+        let video = catalogue.videos.get(&entry.id).context("the lesson has no video")?;
+        let fetched: Details;
+        let summary = match &listed.details {
+            Some(d) => d,
+            None => {
+                fetched = self.get(&format!("/v1/lessons/{}/summary", entry.id))?;
+                &fetched
+            }
+        };
         let guidance = summary
             .content_guidance
-            .into_iter()
+            .iter()
             .flatten()
-            .map(|g| g.content_guidance_label)
-            .chain(summary.supervision_level)
+            .map(|g| g.content_guidance_label.clone())
+            .chain(summary.supervision_level.clone())
             .collect();
         Ok(Lesson {
             id: entry.id.clone(),
             source: self.name().to_owned(),
-            title: summary.lesson_title,
+            title: summary.lesson_title.clone(),
             // The sentence Oak's terms ask for.
             attribution: format!(
                 "A {} lesson by Oak National Academy licensed under Open Government Licence (OGL)",
                 summary.subject_title
             ),
-            subject: summary.subject_title,
-            years: vec![self.year(&entry.unit_id)?],
+            subject: summary.subject_title.clone(),
+            years: vec![listed.year.clone()],
             unit: entry.unit.clone(),
-            source_url: summary.canonical_url,
+            source_url: summary.canonical_url.clone(),
             licence: LICENCE.to_owned(),
             licence_url: LICENCE_URL.to_owned(),
-            third_party: assets.attribution,
+            third_party: video.attribution.clone(),
             guidance,
         })
     }
 
     fn video(&self, entry: &Entry, to: &Path) -> Result<()> {
-        let response = self.ask(&format!("/lessons/{}/assets/video", entry.id))?;
-        let mut body = if response.status().is_redirection() {
+        let response = self.ask(&format!("/v1/lessons/{}/assets/video", entry.id), None)?;
+        let body = if response.status().is_redirection() {
             let next = response
                 .headers()
                 .get(header::LOCATION)
@@ -338,18 +470,36 @@ impl Source for Oak {
         } else {
             response.into_body()
         };
-        let expected = body.content_length();
-        let mut file = File::create(to)?;
-        let copied = io::copy(&mut body.as_reader().take(20 << 30), &mut file)?;
-        if copied == 0 || expected.is_some_and(|e| e != copied) {
-            bail!("the video download was cut off");
-        }
-        Ok(())
+        save(body, to).context("cannot download the video")
     }
 
     fn captions(&self, entry: &Entry) -> Result<Option<String>> {
         // Not every lesson has a transcript, and a lesson is still useful without one.
-        let transcript: Result<Transcript> = self.get(&format!("/lessons/{}/transcript", entry.id));
-        Ok(transcript.ok().map(|t| t.vtt).filter(|v| v.starts_with("WEBVTT")))
+        let captions = match &self.known(entry)?.1.details {
+            Some(d) => d.captions.clone(),
+            None => {
+                let path = format!("/v1/lessons/{}/transcript", entry.id);
+                self.get(&path).ok().map(|t: Transcript| t.vtt)
+            }
+        };
+        Ok(captions.filter(|v| v.starts_with("WEBVTT")))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::date;
+
+    #[test]
+    fn dates_are_right_in_leap_years_too() {
+        for (days, expected) in [
+            (0, "1970-01-01"),
+            (11_016, "2000-02-29"),
+            (11_322, "2000-12-31"),
+            (20_453, "2025-12-31"),
+            (20_819, "2027-01-01"),
+        ] {
+            assert_eq!(date(days), expected);
+        }
     }
 }
