@@ -60,10 +60,17 @@ impl Choice {
             && (self.only.is_empty() || self.only.contains(&r.lesson.id))
     }
 
-    fn name(&self) -> String {
+    /// Nothing if two different choices would get the same name.
+    fn name(&self) -> Option<String> {
+        if let [id] = &self.only[..] {
+            return Some(slug(id));
+        }
         let year = self.year.as_ref().map(|y| format!("year {y}"));
         let parts: Vec<&str> = [&self.subject, &year, &self.unit].into_iter().flatten().map(String::as_str).collect();
-        if parts.is_empty() { "lessons".to_owned() } else { slug(&parts.join(" ")) }
+        if !self.only.is_empty() || parts.iter().any(|p| slug(p) == slug("")) {
+            return None;
+        }
+        Some(if parts.is_empty() { "lessons".to_owned() } else { slug(&parts.join(" ")) })
     }
 }
 
@@ -110,7 +117,8 @@ pub fn build(library: &Path, out: &Path, name: Option<&str>, choice: &Choice, zi
             bail!("{} does not have the chosen kind of video", r.lesson.id);
         }
     }
-    let name = name.map_or_else(|| choice.name(), slug);
+    let name = name.map_or_else(|| choice.name(), |n| Some(slug(n)).filter(|s| *s != slug("")));
+    let Some(name) = name else { bail!("give the pack a name with Latin letters or digits: --name for-tuesday") };
     let folder = out.join(&name);
     site::write(&found, &folder, true)?;
     let mut text = README.to_owned();

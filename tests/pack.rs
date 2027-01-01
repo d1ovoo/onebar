@@ -125,6 +125,16 @@ fn names_in_other_scripts_are_told_apart() {
     add(&library, "e", "Two", "7", "\u{443}\u{433}\u{43b}\u{44b}", 5);
     let unit = choice(&["--unit", "\u{414}\u{440}\u{43e}\u{431}\u{438}"]);
     assert_eq!(build(&library, &out, Some("fractions"), &unit, false).unwrap().lessons, 1);
+    assert!(build(&library, &out, None, &unit, false).unwrap_err().to_string().contains("--name"));
+}
+
+#[test]
+fn another_choice_does_not_replace_a_pack() {
+    let (library, out) = library("pack-names");
+    let name = |args: &[&str]| build(&library, &out, None, &choice(args), false).map(|p| p.folder);
+    assert!(name(&["--only", "a"]).unwrap().ends_with("a"));
+    assert!(name(&["--only", "b"]).unwrap().ends_with("b"));
+    assert!(name(&["--only", "a", "--only", "b"]).unwrap_err().to_string().contains("--name"));
 }
 
 #[test]
