@@ -8,19 +8,23 @@
   function all(list, job) { return Promise.all(Array.prototype.map.call(list, job)); }
   function sources(page) { return page.querySelectorAll('#video source'); }
   // Everything small that a lesson page needs. A changed file has a new address there.
-  function files(page, url) {
+  // What may stay on the phone includes the pictures in the other format, from before it learned WebP.
+  function files(page, url, stay) {
     var list = [], track = page.querySelector('track'), quiz = page.getElementById('quiz');
     function add(path) { list.push(new URL(path, url).href); }
     if (track) add(track.getAttribute('src'));
     if (quiz) {
       var media = quiz.getAttribute('data-media'), version = '?' + quiz.getAttribute('data-version');
       add(media + 'questions.js' + version);
-      var type = jpeg && quiz.getAttribute('data-jpeg') ? '.jpg' : '.webp';
-      for (var q = 1; q <= +quiz.getAttribute('data-pictures'); q++) add(media + 'q' + q + type + version);
+      var copy = jpeg && quiz.getAttribute('data-jpeg');
+      for (var q = 1; q <= +quiz.getAttribute('data-pictures'); q++) {
+        if (stay || !copy) add(media + 'q' + q + '.webp' + version);
+        if (stay || copy) add(media + 'q' + q + '.jpg' + version);
+      }
     }
     return list;
   }
-  function open() { return files(doc, here); } // this tab may still show an older page
+  function open() { return files(doc, here, true); } // this tab may still show an older page
   function length(response) { return +response.headers.get('Content-Length'); }
 
   // Gives the page as it is on the website now, or nothing if that is not known.
@@ -32,8 +36,7 @@
       if (tag) ask['If-None-Match'] = tag; else if (date) ask['If-Modified-Since'] = date;
       return fetch(url, { headers: ask, cache: 'no-store' }).then(function (r) {
         if (r.status === 404 || r.status === 410) return old.text().then(function (html) { return withdraw(url, html); });
-        // A phone that learned WebP after the lesson was saved has only the JPEG pictures.
-        if (r.status === 304) return old.text().then(parse).then(function (page) { return complete(page, url).then(function () { return page; }); });
+        if (r.status === 304) return old.text().then(parse);
         if (r.status !== 200 || r.redirected) return;
         return r.clone().text().then(function (html) { return swap(url, r, parse(html)); });
       }).then(function (page) {
@@ -56,23 +59,19 @@
     }
   }
 
-  function complete(page, url) {
-    return all(files(page, url), function (file) {
-      return saved.match(file).then(function (have) {
-        return have || fetch(file, { cache: 'no-store' }).then(function (r) {
-          if (r.status !== 200 || /html/.test(r.headers.get('Content-Type'))) throw new Error('missing');
-          return saved.put(file, r);
-        });
-      });
-    });
-  }
-
   // The new files lie next to the old ones until the page, which names them, is replaced in one step.
   function swap(url, response, page) {
     return all(sources(page), function (s) { return saved.match(new URL(s.getAttribute('src'), url).href); }).then(function (videos) {
       // Not a lesson, or one whose video is not on this phone.
       if (!videos.some(Boolean)) return;
-      return complete(page, url).then(function () {
+      return all(files(page, url), function (file) {
+        return saved.match(file).then(function (have) {
+          return have || fetch(file, { cache: 'no-store' }).then(function (r) {
+            if (r.status !== 200 || /html/.test(r.headers.get('Content-Type'))) throw new Error('missing');
+            return saved.put(file, r);
+          });
+        });
+      }).then(function () {
         // A lesson saved without a quiz has nothing to show a new one with.
         return page.getElementById('quiz') && fetch(player, { cache: 'no-store' }).then(function (r) {
           if (r.status !== 200) throw new Error('missing');
@@ -108,7 +107,7 @@
 
   // Deletes the small files of a saved lesson that its page does not name, or all of them.
   function tidy(url, page, removed) {
-    var keep = removed ? [] : files(page, url).concat(open());
+    var keep = removed ? [] : files(page, url, true).concat(open());
     var folder = new URL('.', new URL(sources(page)[0].getAttribute('src'), url)).href;
     return saved.keys().then(function (keys) {
       return all(keys, function (k) {
@@ -133,7 +132,7 @@
           return page && Promise.all([quiz.match(k), saved.match(k.url)]).then(function (found) {
             if (!found[0]) return;
             if (found[1] || !(practised[page[1]] || recent(found[0]))) return quiz.delete(k);
-            return found[0].text().then(function (html) { keep = keep.concat(files(parse(html), k.url)); });
+            return found[0].text().then(function (html) { keep = keep.concat(files(parse(html), k.url, true)); });
           });
         }).then(function () {
           return all(keys, function (k) {
