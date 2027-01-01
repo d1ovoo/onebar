@@ -54,6 +54,8 @@
         id('data').textContent = 'Uses ' + mb(size(file)) + ' MB';
         refresh();
       };
+      // Only offered, not loaded: the other file costs the student data.
+      watch(function () { return file !== standard; }, function () { other.open = true; });
     }
 
     function size(source) { return +source.getAttribute('data-bytes'); }
@@ -176,6 +178,25 @@
       drop(false).then(function () { state.textContent = 'Removed from this phone.'; refresh(); });
     };
     caches.open('saved').then(function (c) { cache = c; refresh(); }).catch(function () {});
+  }
+
+  // Calls slow() once if the phone dropped over a fifth of the pictures in two checks in a row. A clock that
+  // falls behind is no sign of it: slow internet does that too, and `buffered` is only a guess here.
+  // Without internet there is no other file to offer, except in a copy of the site on an SD card.
+  function watch(wanted, slow) {
+    if (!video.getVideoPlaybackQuality) return;
+    var last, bad = 0, timer = setInterval(function () {
+      if (!wanted()) { clearInterval(timer); return; }
+      var q = video.getVideoPlaybackQuality(), now = null;
+      if (!video.paused && !video.seeking && !doc.hidden && (navigator.onLine !== false || location.protocol === 'file:')) now = { all: q.totalVideoFrames, lost: q.droppedVideoFrames };
+      if (last && now) {
+        var all = now.all - last.all, lost = now.lost - last.lost;
+        bad = all >= 10 && lost > all * 0.2 ? bad + 1 : 0;
+        if (bad === 2) { clearInterval(timer); slow(); }
+      }
+      if (!now) bad = 0;
+      last = now;
+    }, 5000);
   }
 
   function savedList() {
