@@ -1,0 +1,55 @@
+name: Website
+
+on:
+  push:
+    branches: [main]
+    paths: [landing/**, .github/workflows/pages.yml]
+  pull_request:
+    paths: [landing/**, .github/workflows/pages.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # A finished `onebar site` folder, kept in a release so that no videos are in the repository.
+  DEMO_URL: https://github.com/d1ovoo/onebar/releases/download/demo-1/onebar-demo.zip
+  DEMO_SHA256: 4d05948ca4f8491a6fa039f9b9c2952d07b3a209b7abf58c3dc1362072e8fc15
+
+jobs:
+  build:
+    name: Build website
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Put landing page and demo together
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/demo.zip" "$DEMO_URL"
+          echo "$DEMO_SHA256  $RUNNER_TEMP/demo.zip" | sha256sum --check
+          cp -r landing _site
+          unzip -q "$RUNNER_TEMP/demo.zip" -d _site/demo
+          test -f _site/demo/index.html
+          du -sh _site
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: _site
+
+  deploy:
+    name: Publish website
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

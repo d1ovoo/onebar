@@ -4,9 +4,9 @@ Make lesson videos small enough for slow or expensive internet and old phones. A
 lesson once; students only download the small version.
 
 Status: **format decided on real lessons; converter, Oak source, batch runs and website are built and
-tested. No Oak lesson has been converted yet, because that needs the API key.** On 2026-12-28 the owner
-lifted the rule to stop at every checkpoint. Two things still wait for the owner, because they happen in
-their name: requesting the Oak key and putting anything online.
+tested. The first three Oak lessons are converted for the public demo (173 MB -> 7.0 MB with `small.mp4`,
+12.1 MB with `lesson.mp4`).** On 2026-12-28 the owner lifted the rule to stop at every checkpoint. The landing
+page and the demo are published from `landing/`; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## 0. Decision: two ordinary videos per lesson
 
