@@ -48,7 +48,12 @@ pub struct Choice {
 
 impl Choice {
     fn takes(&self, r: &Record) -> bool {
-        let same = |wanted: &Option<String>, is: &str| wanted.as_ref().is_none_or(|w| slug(w) == slug(is));
+        // Not `slug`: that drops all letters that are not Latin.
+        let words = |text: &str| -> Vec<String> {
+            let text = text.to_lowercase();
+            text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_owned).collect()
+        };
+        let same = |wanted: &Option<String>, is: &str| wanted.as_ref().is_none_or(|w| words(w) == words(is));
         same(&self.subject, &r.lesson.subject)
             && same(&self.unit, &r.lesson.unit)
             && (self.year.is_none() || r.lesson.years.iter().any(|y| same(&self.year, y)))

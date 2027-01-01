@@ -119,6 +119,15 @@ fn a_wrong_choice_names_the_units() {
 }
 
 #[test]
+fn names_in_other_scripts_are_told_apart() {
+    let (library, out) = library("pack-script");
+    add(&library, "d", "One", "7", "\u{434}\u{440}\u{43e}\u{431}\u{438}", 4);
+    add(&library, "e", "Two", "7", "\u{443}\u{433}\u{43b}\u{44b}", 5);
+    let unit = choice(&["--unit", "\u{414}\u{440}\u{43e}\u{431}\u{438}"]);
+    assert_eq!(build(&library, &out, Some("fractions"), &unit, false).unwrap().lessons, 1);
+}
+
+#[test]
 fn one_kind_of_video_is_enough() {
     let (library, out) = library("pack-kind");
     let only = Choice { video: Video::Small, only: vec!["c".into()], ..Choice::default() };
