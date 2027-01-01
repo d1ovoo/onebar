@@ -30,8 +30,8 @@ The tests need no API key and no internet.
 
 Two rules keep the project useful:
 
-- **Every byte counts.** `web/app.js`, `web/style.css` and `web/sw.js` have a size budget that CI checks. Try it with
-  `bash .github/scripts/web-size.sh`.
+- **Every byte counts.** `web/app.js`, `web/style.css` and `web/sw.js` have a size budget that CI checks. It counts
+  what `onebar site` publishes, so comment lines in the scripts are free. Try it with `bash .github/scripts/web-size.sh`.
 - **Old phones count.** The student website uses no framework, web fonts or trackers, and must work in old browsers.
 
 Never commit API keys, lesson videos or other large files. Your code is shared under the [MIT licence](LICENSE).
