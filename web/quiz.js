@@ -131,6 +131,7 @@
   function home() {
     var all = cards(), day = today(), lessons = [], total = 0, next = Infinity, n = 0;
     Object.keys(all).forEach(function (key) {
+      if (all[key].off) return; // update.js: the lesson has no quiz now
       var c = all[key].c, count = 0;
       for (var q in c) { n++; if (due(c[q], day)) count++; else next = Math.min(next, c[q][1]); }
       if (count) { lessons.push([count, key, all[key].t]); total += count; }
@@ -175,6 +176,7 @@
     function keep(q, right) {
       var all = cards(), mine = all[key] || (all[key] = { t: heading, c: {} });
       mine.t = heading;
+      delete mine.off;
       mine.c[q.id] = move(mine.c[q.id], right, today());
       return !!(read(WHO) || write(WHO, who)) && write(cardsKey(), all);
     }

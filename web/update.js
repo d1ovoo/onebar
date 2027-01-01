@@ -34,9 +34,21 @@
         if (r.status !== 200 || r.redirected) return;
         return r.clone().text().then(function (html) { return swap(url, r, parse(html)); });
       }).then(function (page) {
+        if (page) pause(url, !page.getElementById('quiz'));
         return page && tidy(url, page).then(function () { return page; });
       });
     });
+  }
+
+  // Reviews of a lesson that lost its quiz cannot be done. They are hidden, not deleted: it may return.
+  function pause(url, off) {
+    var lesson = /([^\/]+)\.html$/.exec(url)[1];
+    for (var i = 0; i < localStorage.length; i++) {
+      var name = localStorage.key(i), all = name.indexOf('onebar-cards-') === 0 && JSON.parse(localStorage.getItem(name));
+      if (!all || !all[lesson] || !!all[lesson].off === off) continue;
+      if (off) all[lesson].off = 1; else delete all[lesson].off;
+      localStorage.setItem(name, JSON.stringify(all));
+    }
   }
 
   // The new files lie next to the old ones until the page, which names them, is replaced in one step.
