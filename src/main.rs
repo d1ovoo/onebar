@@ -25,6 +25,9 @@ enum Command {
         key_stage: String,
         /// For example maths, science, english, physical-education
         subject: String,
+        /// Fetch Oak's lesson data again instead of using the copy in <library>/.cache/oak
+        #[arg(long)]
+        refresh: bool,
         #[command(flatten)]
         many: Many,
     },
@@ -96,7 +99,10 @@ fn convert(source: &dyn Source, many: Many) -> Result<()> {
 
 fn main() -> Result<()> {
     match Cli::parse().command {
-        Command::Oak { key_stage, subject, many } => convert(&Oak::new(&key_stage, &subject)?, many),
+        Command::Oak { key_stage, subject, refresh, many } => {
+            let cache = many.library.join(".cache").join("oak");
+            convert(&Oak::new(&key_stage, &subject, &cache)?.refresh(refresh), many)
+        }
         Command::Folder { path, many } => convert(&Folder::new(&path), many),
         Command::Site { library, out } => {
             let lessons = site::build(&library, &out)?;

@@ -222,7 +222,9 @@ complexity, B at about 10% less is not. C has almost no complexity, so even a mo
   (OGL)" with a link to the licence.
 - Not allowed: suggesting that Oak endorses this project, or using its name or logo for promotion.
 - Oak does not promise that everything is free of third-party rights. That risk stays with us.
-- 1000 requests per hour. A lesson takes about 4, so at most about 240 lessons per hour.
+- 1000 requests per hour. Each lesson takes one, for the video. Everything else comes in a few requests per
+  subject. The bulk file (curriculum, summaries, transcripts) and the credits are kept for a week in
+  `<library>/.cache/oak/`. The licence check is never kept.
 
 ### How lessons get in
 
@@ -230,8 +232,8 @@ complexity, B at about 10% less is not. C has almost no complexity, so even a mo
   can be added without touching the rest.
 - One licence check for all sources: OGL, Creative Commons without ND, CC0 and public domain pass. Anything
   with NoDerivatives, unknown or unclear is refused and logged.
-- Oak's own check comes first: only lessons it marks `ogl-compatible` are used. `restricted` ones, and
-  those without any status, are refused.
+- Oak's own check comes first: only lessons it marks `ogl-compatible` are used. `restricted` ones (in the
+  check or in the bulk file), and those without any status, are refused.
 - **The API gives no lesson date**, so "nothing from before September 2022" cannot be checked directly. It
   relies on Oak's `ogl-compatible` mark.
 - Credits for third-party material are stored and shown on the lesson page.

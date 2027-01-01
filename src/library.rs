@@ -8,6 +8,7 @@ use crate::produce::{produce, Settings, VideoFile};
 use crate::source::{check_licence, Entry, Lesson, Source};
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -117,25 +118,71 @@ pub fn run(source: &dyn Source, library: &Path, batch: &Batch) -> Result<Summary
         let mut f = OpenOptions::new().create(true).append(true).open(root.join(file))?;
         Ok(writeln!(f, "{line}")?)
     };
-    // These describe the latest run only.
+    let entries = source.list()?;
+    let listed: HashSet<&str> = entries.iter().map(|e| e.id.as_str()).collect();
+    let others: Vec<Record> = records(library)?
+        .into_iter()
+        .filter(|(folder, r)| folder.starts_with(&root) && !listed.contains(r.lesson.id.as_str()))
+        .map(|(_, r)| r)
+        .collect();
+    let ids: Vec<&str> = others.iter().map(|r| r.lesson.id.as_str()).collect();
+    let withdrawn = if ids.is_empty() { Vec::new() } else { source.withdrawn(&ids)? };
+
+    // These describe the latest run only. They stay if the source could not be asked.
     for file in ["failures.jsonl", "refused.jsonl"] {
         let _ = fs::remove_file(root.join(file));
     }
 
     let mut summary = Summary::default();
     let mut todo = Vec::new();
-    for (position, entry) in source.list()?.into_iter().enumerate() {
-        if !batch.only.is_empty() && !batch.only.contains(&entry.id) {
-            continue;
+    let mut outdated = 0;
+    let mut warn = |id: &str, reason: &str| -> String {
+        outdated += 1;
+        println!("WARNING: {id} is already converted, but may no longer be shared: {reason}");
+        format!("already converted, remove {}: {reason}", root.join(id).display())
+    };
+    for (id, reason) in withdrawn {
+        let Some(r) = others.iter().find(|r| r.lesson.id == id) else { continue };
+        summary.refused += 1;
+        let entry = Entry {
+            id: id.clone(),
+            title: r.lesson.title.clone(),
+            unit: r.lesson.unit.clone(),
+            unit_id: String::new(),
+            blocked: None,
+        };
+        log("refused.jsonl", &entry, warn(&id, &reason))?;
+    }
+    for (position, entry) in entries.into_iter().enumerate() {
+        let folder = root.join(&entry.id);
+        let record = safe_id(&entry.id).ok().and_then(|()| finished(&folder));
+        let done = record.is_some();
+        // New lessons or a new order at the source move the finished ones, chosen or not.
+        if let Some(mut record) = record.filter(|r| r.position != position && !batch.dry_run) {
+            record.position = position;
+            let part = folder.join("lesson.part");
+            fs::write(&part, serde_json::to_vec_pretty(&record)?)?;
+            rename(&part, &folder.join(RECORD))?;
         }
-        if let Some(reason) = &entry.blocked {
+        let chosen = batch.only.is_empty() || batch.only.contains(&entry.id);
+        if let Some(reason) = entry.blocked.as_ref().filter(|_| chosen || done) {
             summary.refused += 1;
-            log("refused.jsonl", &entry, reason.clone())?;
-        } else if safe_id(&entry.id).is_ok() && finished(&root.join(&entry.id)).is_some() {
+            let reason = if done { warn(&entry.id, reason) } else { reason.clone() };
+            log("refused.jsonl", &entry, reason)?;
+        } else if !chosen {
+            continue;
+        } else if done {
             summary.already_done += 1;
         } else {
             todo.push((position, entry));
         }
+    }
+    if outdated > 0 {
+        println!(
+            "WARNING: {outdated} converted lessons may no longer be shared. Delete their folders and build \
+             the website again; see {}",
+            root.join("refused.jsonl").display()
+        );
     }
     todo.truncate(batch.limit.unwrap_or(usize::MAX));
     println!(

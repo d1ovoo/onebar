@@ -25,6 +25,10 @@ Build with `cargo build --release`. The program is then `target/release/onebar`.
 Results go to `lessons/oak/<lesson>/`. Runs can be stopped at any time; the same command continues. Failed
 lessons are in `failures.jsonl` and lessons with an unsuitable licence in `refused.jsonl`.
 
+Oak's lesson data is kept in `lessons/.cache/oak/` for a week; `--refresh` fetches it sooner. Every run asks
+Oak again which lessons may be shared. If a converted lesson no longer may, there is a warning and a line in
+`refused.jsonl`. Nothing is deleted: remove its folder and build the website again.
+
 ## Other lessons
 
 Give each lesson a folder with the video as `source.<ext>` and a `source.json`, then run
