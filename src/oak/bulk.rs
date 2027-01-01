@@ -19,9 +19,6 @@ pub struct Details {
     pub subject_title: String,
     pub content_guidance: Option<Vec<Guidance>>,
     pub supervision_level: Option<String>,
-    /// Only ever `true` or missing, so a missing one is not a permission.
-    #[serde(default)]
-    pub restricted: bool,
     #[serde(rename = "transcript_vtt")]
     pub captions: Option<String>,
 }
@@ -64,6 +61,9 @@ struct Lesson {
     lesson_slug: String,
     unit_slug: String,
     key_stage_slug: String,
+    /// Only ever `true` or missing, so a missing one is not a permission.
+    #[serde(default)]
+    restricted: bool,
     #[serde(flatten)]
     details: Details,
 }
@@ -75,6 +75,8 @@ pub struct Listed {
     pub unit: String,
     pub unit_id: String,
     pub year: String,
+    /// Marked as restricted anywhere in the file, also as part of another unit.
+    pub restricted: bool,
     /// A few published lessons are in the curriculum tree only.
     pub details: Option<Details>,
 }
@@ -111,6 +113,8 @@ pub fn read(file: &Path, subject: &str, key_stage: &str) -> Result<Vec<Listed>> 
         }
     }
 
+    let restricted: HashSet<String> =
+        content.lessons.iter().filter(|l| l.restricted).map(|l| l.lesson_slug.clone()).collect();
     let mut details: HashMap<(String, String), Details> = HashMap::new();
     for lesson in content.lessons.into_iter().filter(|l| l.key_stage_slug == key_stage) {
         // Some lessons name a unit that does not name them. They go to its end.
@@ -139,6 +143,7 @@ pub fn read(file: &Path, subject: &str, key_stage: &str) -> Result<Vec<Listed>> 
                 continue;
             }
             listed.push(Listed {
+                restricted: restricted.contains(&lesson.lesson_slug),
                 details: details.remove(&(unit.unit_slug.clone(), lesson.lesson_slug.clone())),
                 id: lesson.lesson_slug,
                 title: lesson.lesson_title,

@@ -83,7 +83,8 @@ const ASSETS_2: &str = "/v1/key-stages/ks3/subject/maths/assets?type=video&limit
 const VIDEO: &str = "/v1/lessons/good/assets/video";
 
 /// Two units, not in order of teaching. `twice` is in both, `loose` is missing in the curriculum
-/// tree, `bare` has no summary, `flagged` is restricted in the bulk file only.
+/// tree, `bare` has no summary, `flagged` is restricted in the bulk file only,
+/// and under another unit.
 const CURRICULUM: &str = r#"{"sequence":[
     {"unitSlug":"u1","unitTitle":"Area","keyStageSlug":"ks3","year":7,"unitLessons":[
         {"lessonSlug":"bad","lessonTitle":"Bad","lessonOrder":2,"state":"published"},
@@ -109,7 +110,7 @@ const CURRICULUM: &str = r#"{"sequence":[
         "canonicalUrl":"x","subjectTitle":"Maths","contentGuidance":null,"supervisionLevel":null},
     {"lessonSlug":"unknown","unitSlug":"u2","keyStageSlug":"ks3","lessonTitle":"?",
         "canonicalUrl":"x","subjectTitle":"Maths"},
-    {"lessonSlug":"flagged","unitSlug":"u2","keyStageSlug":"ks3","lessonTitle":"Flagged",
+    {"lessonSlug":"flagged","unitSlug":"u8","keyStageSlug":"ks3","lessonTitle":"Flagged",
         "canonicalUrl":"x","subjectTitle":"Maths","restricted":true},
     {"lessonSlug":"loose","unitSlug":"u1","keyStageSlug":"ks3","lessonTitle":"Loose",
         "canonicalUrl":"x","subjectTitle":"Maths"}]}"#;

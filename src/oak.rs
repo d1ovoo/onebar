@@ -399,10 +399,9 @@ impl Source for Oak {
         let entries = lessons
             .iter()
             .map(|l| {
-                let restricted = l.details.as_ref().is_some_and(|d| d.restricted);
                 // Only a clear yes counts.
                 let blocked = match licences.get(&l.id).map(String::as_str) {
-                    Some("ogl-compatible") if !restricted => None,
+                    Some("ogl-compatible") if !l.restricted => None,
                     Some("ogl-compatible") => {
                         Some("Oak's bulk file marks it as restricted (third-party content)".to_owned())
                     }
