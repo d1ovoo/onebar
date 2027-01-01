@@ -135,6 +135,12 @@ fn another_choice_does_not_replace_a_pack() {
     assert!(name(&["--only", "a"]).unwrap().ends_with("a"));
     assert!(name(&["--only", "b"]).unwrap().ends_with("b"));
     assert!(name(&["--only", "a", "--only", "b"]).unwrap_err().to_string().contains("--name"));
+    add(&library, "d", "One", "7", "\u{430}\u{43b}\u{433}\u{435}\u{431}\u{440}\u{430} 1", 4);
+    assert!(name(&["--unit", "\u{430}\u{43b}\u{433}\u{435}\u{431}\u{440}\u{430} 1"]).unwrap_err().to_string().contains("--name"));
+    add(&library, "e", "Two", "7", "Other", 5);
+    assert!(name(&["--unit", "Other"]).unwrap().ends_with("other"));
+    assert!(build(&library, &out, Some("Other"), &choice(&["--only", "a"]), false).unwrap().folder.ends_with("other"));
+    assert!(build(&library, &out, Some("!"), &Choice::default(), false).is_err());
 }
 
 #[test]

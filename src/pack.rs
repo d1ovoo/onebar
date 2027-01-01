@@ -46,6 +46,11 @@ pub struct Choice {
     pub video: Video,
 }
 
+/// Whether anything is left of this in a file name.
+fn latin(text: &str) -> bool {
+    text.contains(|c: char| c.is_ascii_alphanumeric())
+}
+
 impl Choice {
     fn takes(&self, r: &Record) -> bool {
         // Not `slug`: that drops all letters that are not Latin.
@@ -62,12 +67,15 @@ impl Choice {
 
     /// Nothing if two different choices would get the same name.
     fn name(&self) -> Option<String> {
-        if let [id] = &self.only[..] {
-            return Some(slug(id));
-        }
         let year = self.year.as_ref().map(|y| format!("year {y}"));
-        let parts: Vec<&str> = [&self.subject, &year, &self.unit].into_iter().flatten().map(String::as_str).collect();
-        if !self.only.is_empty() || parts.iter().any(|p| slug(p) == slug("")) {
+        let parts: Vec<&str> = match &self.only[..] {
+            [] => [&self.subject, &year, &self.unit].into_iter().flatten().map(String::as_str).collect(),
+            [id] => vec![id],
+            _ => return None,
+        };
+        // `slug` drops other letters, so "Algebra 1" and "Geometry 1" in Cyrillic would both be "1".
+        let kept = |p: &&str| latin(p) && !p.chars().any(|c| c.is_alphanumeric() && !c.is_ascii());
+        if !parts.iter().all(kept) {
             return None;
         }
         Some(if parts.is_empty() { "lessons".to_owned() } else { slug(&parts.join(" ")) })
@@ -117,7 +125,7 @@ pub fn build(library: &Path, out: &Path, name: Option<&str>, choice: &Choice, zi
             bail!("{} does not have the chosen kind of video", r.lesson.id);
         }
     }
-    let name = name.map_or_else(|| choice.name(), |n| Some(slug(n)).filter(|s| *s != slug("")));
+    let name = name.map_or_else(|| choice.name(), |n| latin(n).then(|| slug(n)));
     let Some(name) = name else { bail!("give the pack a name with Latin letters or digits: --name for-tuesday") };
     let folder = out.join(&name);
     site::write(&found, &folder, true)?;
