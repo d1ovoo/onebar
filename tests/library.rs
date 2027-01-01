@@ -167,8 +167,10 @@ fn a_batch_survives_bad_lessons_and_continues_where_it_stopped() {
     run(&source, &library, &batch).unwrap();
     assert!(Quiz::read(&folder).is_some_and(|q| q.exit.is_empty()));
     assert_eq!(fs::read_to_string(folder.join("q1.webp")).unwrap(), "picture", "the old quiz keeps its pictures");
+    // An interrupted run of an earlier version left this file.
+    fs::write(folder.join("quiz.part"), "{").unwrap();
     source.quiz_works.store(true, Ordering::Relaxed);
     run(&source, &library, &batch).unwrap();
     assert_eq!(Quiz::read(&folder).unwrap().exit.len(), 1);
-    assert!(!folder.join("quiz.part").exists());
+    assert!(!folder.join("quiz.new").exists());
 }

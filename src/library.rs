@@ -259,7 +259,7 @@ pub fn run(source: &dyn Source, library: &Path, batch: &Batch) -> Result<Summary
 /// A lesson is useful without its quiz, so problems here never stop it. The next run tries again.
 fn add_quiz(source: &dyn Source, entry: &Entry, folder: &Path) {
     // Apart from an older quiz, whose pictures have the same names.
-    let new = folder.join("quiz.part");
+    let new = folder.join("quiz.new");
     let add = || -> Result<()> {
         let _ = fs::remove_dir_all(&new);
         fs::create_dir(&new)?;
