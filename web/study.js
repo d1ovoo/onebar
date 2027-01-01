@@ -85,6 +85,12 @@ window.study = function (video, plays, use) {
     files.push(file.src);
     way.getElementsByTagName('span')[0].textContent = mb(file) + ' MB';
     way.onclick = function () { choose(way); return false; };
+    // Whoever needs the older video gets it again after listening.
+    var other = doc.getElementById('other'), sources = video.getElementsByTagName('source');
+    if (other && way.getAttribute('data-way') === 'watch') other.getElementsByTagName('button')[0].addEventListener('click', function () {
+      way.file = sources[sources.length - 1];
+      way.getElementsByTagName('span')[0].textContent = mb(way.file) + ' MB';
+    });
     if (location.hash === '#' + way.getAttribute('data-way')) choose(way);
   });
 
