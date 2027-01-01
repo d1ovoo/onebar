@@ -112,7 +112,7 @@
     }
 
     var save = id('save'), remove = id('remove'), share = id('share'), state = id('state');
-    var page = location.href.split(/[?#]/)[0], cache, working = false, own; // own: the video that is saved
+    var page = location.href.split(/[?#]/)[0], cache, working = false, part, own; // own: the video that is saved
     function refresh() {}
     if (share && navigator.share) {
       share.hidden = false;
@@ -144,6 +144,7 @@
         var done = found[1], saved;
         own = found[0] && same.filter(function (s, i) { return found[i + 2]; })[0];
         saved = !!own;
+        part = found[0] && !saved; // another way to study is saved, and stays
         save.hidden = saved;
         save.disabled = false;
         remove.hidden = !saved && !done;
@@ -182,7 +183,7 @@
       keep(false, done);
     };
     remove.onclick = function () {
-      mine().drop(false).then(function () { state.textContent = 'Removed from this phone.'; refresh(); });
+      mine().drop(part).then(function () { state.textContent = 'Removed from this phone.'; refresh(); });
     };
     caches.open('saved').then(function (c) { cache = c; refresh(); }).catch(function () {});
   }
