@@ -239,6 +239,12 @@ fn year_page(subject: &str, year: &Year, lessons: &[&Record]) -> String {
     b
 }
 
+/// Students need neither the comments nor the indentation of our scripts. Line breaks stay: they can matter.
+fn short(script: &str) -> String {
+    let lines = script.lines().map(str::trim_start).filter(|l| !l.is_empty() && !l.starts_with("//"));
+    lines.flat_map(|l| [l, "\n"]).collect()
+}
+
 /// For the address of a file that can change: phones keep what they have under the old one.
 fn version(content: impl Hash) -> String {
     let mut hasher = DefaultHasher::new();
@@ -398,10 +404,10 @@ pub fn build(library: &Path, out: &Path) -> Result<usize> {
     fs::write(out.join("index.html"), home)?;
     fs::write(out.join("saved.html"), saved)?;
     fs::write(out.join("style.css"), CSS)?;
-    fs::write(out.join("app.js"), JS)?;
-    fs::write(out.join("quiz.js"), PLAYER)?;
-    fs::write(out.join("update.js"), UPDATER)?;
-    fs::write(out.join("sw.js"), WORKER.replace("VERSION", &format!("{:x}", version.finish())))?;
+    fs::write(out.join("app.js"), short(JS))?;
+    fs::write(out.join("quiz.js"), short(PLAYER))?;
+    fs::write(out.join("update.js"), short(UPDATER))?;
+    fs::write(out.join("sw.js"), short(WORKER).replace("VERSION", &format!("{:x}", version.finish())))?;
     Ok(found.len())
 }
 
