@@ -360,9 +360,9 @@
     var questions = el('script');
     questions.src = media + 'questions.js' + version;
     // The page itself is kept together with its questions, so that a review works without internet.
-    if (window.caches) caches.match(questions.src).then(function (have) {
-      var page = location.href.split(/[?#]/)[0];
-      if (!have) return fetch(page).then(function (r) {
+    var page = location.href.split(/[?#]/)[0];
+    if (window.caches) Promise.all([caches.match(questions.src), caches.match(page)]).then(function (have) {
+      if (!have[0] || !have[1]) return fetch(page).then(function (r) {
         return r.clone().text().then(function (html) {
           // Not if this tab is older than the page: that one asks for other questions.
           if (r.status === 200 && html.indexOf('data-version="' + version.slice(1) + '"') > 0) {
