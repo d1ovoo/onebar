@@ -178,6 +178,15 @@ impl Source for Folder {
         fs::copy(video, to)?;
         Ok(())
     }
+
+    fn captions(&self, entry: &Entry) -> Result<Option<String>> {
+        let path = self.root.join(&entry.id).join("captions.vtt");
+        if !path.exists() {
+            return Ok(None);
+        }
+        let text = fs::read_to_string(&path).with_context(|| format!("cannot read {}", path.display()))?;
+        Ok(Some(text).filter(|t| t.trim_start_matches('\u{feff}').starts_with("WEBVTT")))
+    }
 }
 
 #[cfg(test)]
@@ -215,5 +224,22 @@ mod tests {
         ] {
             assert!(check_licence(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_folder_can_have_captions() {
+        let root = std::env::temp_dir().join(format!("onebar-captions-{}", std::process::id()));
+        let entry = |id: &str| Entry {
+            id: id.into(), title: String::new(), unit: String::new(), unit_id: String::new(), blocked: None,
+        };
+        for (id, text) in [("good", "WEBVTT\n\n"), ("wrong", "1\n00:00"), ("none", "")] {
+            fs::create_dir_all(root.join(id)).unwrap();
+            if id != "none" {
+                fs::write(root.join(id).join("captions.vtt"), text).unwrap();
+            }
+        }
+        let found = ["good", "wrong", "none"].map(|id| Folder::new(&root).captions(&entry(id)).unwrap().is_some());
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(found, [true, false, false]);
     }
 }

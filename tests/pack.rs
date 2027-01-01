@@ -1,6 +1,7 @@
 //! Packs made from a small made-up library.
 
 use clap::Parser;
+use onebar::listen::Listen;
 use onebar::library::{Record, CAPTIONS, RECORD};
 use onebar::pack::{build, Choice, Pack, Video};
 use onebar::produce::VideoFile;
@@ -24,10 +25,13 @@ fn add(library: &Path, id: &str, title: &str, year: &str, unit: &str, position: 
     let dir = library.join("test").join(id);
     fs::create_dir_all(&dir).unwrap();
     let mut files = Vec::new();
-    for (name, bytes) in [("small.mp4", 1000), ("lesson.mp4", 3000)] {
+    for (name, bytes) in [
+        ("small.mp4", 1000), ("lesson.mp4", 3000), ("sound-small.mp4", 400), ("sound.mp4", 600), ("slides-small.mp4", 500),
+    ] {
         fs::write(dir.join(name), vec![1; bytes]).unwrap();
         files.push(VideoFile { name: name.into(), mime: "video/mp4".into(), bytes: bytes as u64 });
     }
+    let listen = Some(Listen { slides: files.pop(), sound: files.split_off(2) });
     fs::write(dir.join(CAPTIONS), "WEBVTT\n\n00:00.000 --> 00:01.000\n50% \"of\" #1\n").unwrap();
     let lesson = Lesson {
         id: id.into(),
@@ -44,7 +48,7 @@ fn add(library: &Path, id: &str, title: &str, year: &str, unit: &str, position: 
         guidance: vec![],
     };
     let record = Record {
-        lesson, position, files, original_bytes: 9, duration_s: 600.0, captions: true, work_s: 1.0,
+        lesson, position, files, original_bytes: 9, duration_s: 600.0, captions: true, listen, work_s: 1.0,
     };
     fs::write(dir.join(RECORD), serde_json::to_vec(&record).unwrap()).unwrap();
 }
@@ -75,10 +79,15 @@ fn a_unit_is_complete_and_needs_no_server() {
     for (name, bytes) in [("01-first.mp4", 3000), ("02-second-caf.mp4", 3000)] {
         assert_eq!(fs::metadata(videos.join(name)).unwrap().len(), bytes);
     }
-    assert_eq!(fs::read_dir(&videos).unwrap().count(), 2, "only the chosen kind of video");
+    assert_eq!(fs::metadata(videos.join("01-first-voice.mp4")).unwrap().len(), 600);
+    assert_eq!(fs::read_dir(&videos).unwrap().count(), 4, "only the chosen kind of video and voice");
+    let text = fs::read_to_string(p.folder.join("quiz/test-b/text.html")).unwrap();
+    assert!(text.contains("50% &quot;of&quot; #1") && text.contains("href=\"../../l/test-b.html\""), "{text}");
     let html = fs::read_to_string(p.folder.join("l/test-b.html")).unwrap();
     assert!(html.contains("src=\"../videos/maths-year-7-area-more/01-first.mp4\""));
     assert!(html.contains("src=\"data:text/vtt,WEBVTT%0A%0A00:00.000 --%3E 00:01.000%0A50%25 %22of%22 %231%0A\""), "{html}");
+    assert!(html.contains("href=\"../quiz/test-b/text.html\"") && p.folder.join("study.js").is_file());
+    assert!(html.contains("/01-first-voice.mp4\"") && !html.contains("data-way=\"slides\""), "{html}");
     assert!(html.contains("cannot open the pages") && html.contains("By b"));
     assert!(!html.contains("saved.html") && !html.contains("id=\"save\""), "nothing that needs a server");
     assert!(!p.folder.join("sw.js").exists());
@@ -106,7 +115,7 @@ fn the_zip_has_the_same_files() {
             assert_eq!(f.compression(), zip::CompressionMethod::Stored);
         }
     }
-    assert_eq!(videos, 4);
+    assert_eq!(videos, 10);
     assert!(!path.with_extension("zip.part").exists());
 }
 
@@ -149,7 +158,9 @@ fn one_kind_of_video_is_enough() {
     let only = Choice { video: Video::Small, only: vec!["c".into()], ..Choice::default() };
     let p = build(&library, &out, Some("For Ana / Tom"), &only, false).unwrap();
     assert!(p.zip.is_none() && p.folder.ends_with("for-ana-tom"));
-    assert_eq!(fs::metadata(p.folder.join("videos/maths-year-10-circles/01-circles.mp4")).unwrap().len(), 1000);
+    for (name, bytes) in [("01-circles", 1000), ("01-circles-voice", 400), ("01-circles-slides-newer-phones", 500)] {
+        assert_eq!(fs::metadata(p.folder.join(format!("videos/maths-year-10-circles/{name}.mp4"))).unwrap().len(), bytes);
+    }
     // Converted lessons stay as they are.
     assert_eq!(fs::metadata(library.join("test/c/lesson.mp4")).unwrap().len(), 3000);
 }

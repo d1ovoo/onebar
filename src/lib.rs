@@ -2,6 +2,7 @@ pub mod convert;
 pub mod detect;
 pub mod keyframes;
 pub mod library;
+pub mod listen;
 pub mod media;
 pub mod oak;
 pub mod pack;

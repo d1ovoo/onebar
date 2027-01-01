@@ -4,7 +4,8 @@
 //! names and folders that make sense in a file manager.
 
 use crate::library::{self, Record};
-use crate::produce::{SMALL, STANDARD};
+use crate::listen::SOUND;
+use crate::produce::{VideoFile, SMALL, STANDARD};
 use crate::site::{self, slug};
 use anyhow::{bail, Context, Result};
 use clap::{Args, ValueEnum};
@@ -96,6 +97,7 @@ const README: &str = "HOW TO USE THESE LESSONS WITHOUT INTERNET
 1. If you got a ZIP file, extract (unzip) it first.
 2. Computer: open index.html.
 3. Phone or tablet: open the folder \"videos\" with a file manager (Files, My Files) and tap a lesson.
+   Files ending in \"-voice\" have only the sound.
 4. To pass lessons on: copy this folder to an SD card or USB stick, or send single files from \"videos\"
    with Quick Share or Bluetooth. None of this uses mobile data.
 
@@ -114,12 +116,19 @@ pub fn build(library: &Path, out: &Path, name: Option<&str>, choice: &Choice, zi
         bail!("no finished lesson in {} fits. There are:\n{}", library.display(), units.join("\n"));
     }
     for (_, r) in &mut found {
-        match choice.video {
+        // Lessons from elsewhere might have only one file, and that is better than none.
+        let keep = |files: &mut Vec<VideoFile>, small, standard| match choice.video {
             Video::Both => {}
-            // Lessons from elsewhere might have only one file, and that is better than none.
-            _ if r.files.len() == 1 => {}
-            Video::Standard => r.files.retain(|f| f.name == STANDARD),
-            Video::Small => r.files.retain(|f| f.name == SMALL),
+            _ if files.len() == 1 => {}
+            Video::Standard => files.retain(|f| f.name == standard),
+            Video::Small => files.retain(|f| f.name == small),
+        };
+        keep(&mut r.files, SMALL, STANDARD);
+        if let Some(listen) = &mut r.listen {
+            keep(&mut listen.sound, SOUND[0], SOUND[1]);
+            if choice.video == Video::Standard {
+                listen.slides = None; // they play on newer phones only
+            }
         }
         if r.files.is_empty() {
             bail!("{} does not have the chosen kind of video", r.lesson.id);

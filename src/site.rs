@@ -4,14 +4,17 @@
 //! The same pages go into packs ([`crate::pack`]), which are copied from hand to hand.
 //!
 //! `index.html` (subjects) -> `s/<subject>.html` (years) -> `s/<subject>-<year>.html` (topics and
-//! lessons) -> `l/<source>-<id>.html` (one lesson). Videos are in `media/<source>/<id>/`.
-//! In packs they are `videos/<subject, year, topic>/<number>-<title>.mp4`, because many phones cannot open
+//! lessons) -> `l/<source>-<id>.html` (one lesson). Videos, sound, slides
+//! and the lesson as text are in `media/<source>/<id>/`.
+//! In packs the videos are `videos/<subject, year, topic>/<number>-<title>.mp4`, because many phones cannot open
 //! a page from a card but every phone can play a video from it.
 
 use crate::convert::fresh_folder;
 use crate::library::{self, Record, CAPTIONS};
+use crate::listen::Listen;
 use crate::produce::{VideoFile, STANDARD};
 use crate::quiz::Quiz;
+use crate::source::Lesson;
 use anyhow::{bail, Result};
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
@@ -25,6 +28,11 @@ const WORKER: &str = include_str!("../web/sw.js");
 const PLAYER: &str = include_str!("../web/quiz.js");
 const SAVER: &str = include_str!("../web/save.js");
 const UPDATER: &str = include_str!("../web/update.js");
+const STUDY: &str = include_str!("../web/study.js");
+/// Inside lesson pages, so that the first visit does not pay for it.
+const STUDY_CSS: &str = include_str!("../web/study.css");
+/// The page to read. On the website it lies with the videos, so phones update and remove it with the lesson.
+const TEXT: &str = "text.html";
 const QUESTIONS: &str = "questions.js";
 
 /// Cover colours, dark enough for white text. Unknown subjects get one of them by name.
@@ -239,6 +247,12 @@ fn address(r: &Record) -> String {
     format!("{}-{}", r.lesson.source, r.lesson.id)
 }
 
+/// The sizes of the voice files for the script that saves many lessons.
+fn voice(r: &Record) -> Option<String> {
+    let sound = &r.listen.as_ref()?.sound;
+    Some(format!(" data-voice=\"{} {}\"", sound.first()?.bytes, sound.last()?.bytes))
+}
+
 fn year_page(subject: &str, year: &Year, lessons: &[&Record], pack: bool) -> String {
     let mut b = format!("<h1>{}, {}</h1>", esc(subject), esc(&year.1.to_lowercase()));
     let mut topics: Vec<(&str, Vec<&Record>)> = Vec::new();
@@ -257,8 +271,13 @@ fn year_page(subject: &str, year: &Year, lessons: &[&Record], pack: bool) -> Str
             let _ = write!(
                 b,
                 "<p class=\"unit\" hidden><button class=\"plain\">Save all {} (<span data-small=\"{}\">{}</span>)\
-                 </button><span role=\"status\"></span></p>",
-                count(lessons.len()), mb(small), mb(standard)
+                 </button>{}<span role=\"status\"></span></p>",
+                count(lessons.len()), mb(small), mb(standard),
+                if lessons.iter().all(|r| voice(r).is_some()) {
+                    "<select><option value=\"\">Videos<option value=\"voice\">Voice only</select>"
+                } else {
+                    ""
+                }
             );
         }
         b += "<ul class=\"rows\">";
@@ -266,8 +285,8 @@ fn year_page(subject: &str, year: &Year, lessons: &[&Record], pack: bool) -> Str
             let (small, standard) = ends(&r.files);
             let _ = write!(
                 b,
-                "<li><a href=\"../l/{}.html\"><span>{}</span>{}</a></li>",
-                address(r), esc(&r.lesson.title), size_text(small, standard)
+                "<li><a href=\"../l/{}.html\"{}><span>{}</span>{}</a></li>",
+                address(r), voice(r).filter(|_| !pack).unwrap_or_default(), esc(&r.lesson.title), size_text(small, standard)
             );
         }
         b += "</ul>";
@@ -291,10 +310,21 @@ fn version(content: impl Hash) -> String {
 /// Where the files of a lesson are, seen from the top folder.
 struct Media {
     folder: String,
-    /// One for each video file.
-    names: Vec<String>,
-    /// The questions and their pictures.
+    /// What the files in a pack are called: number and title. On the website they keep their names.
+    title: Option<String>,
+    /// The questions and their pictures, and the page to read.
     quiz: String,
+}
+
+impl Media {
+    /// `files` are the ones of the same kind, such as all videos.
+    fn name(&self, file: &VideoFile, files: &[VideoFile]) -> String {
+        let Some(title) = &self.title else { return file.name.clone() };
+        let kind = ["sound", "slides"].into_iter().find(|k| file.name.starts_with(k));
+        let kind = kind.map_or("", |k| if k == "sound" { "-voice" } else { "-slides" });
+        let newer = kind == "-slides" || files.len() > 1 && file.name != files[files.len() - 1].name;
+        format!("{title}{kind}{}.mp4", if newer { "-newer-phones" } else { "" })
+    }
 }
 
 /// `records` are in teaching order, which gives the files in a pack their numbers.
@@ -306,45 +336,86 @@ fn media(records: &[&Record], pack: bool) -> HashMap<String, Media> {
         .map(|r| {
             let l = &r.lesson;
             if !pack {
-                let names = r.files.iter().map(|f| f.name.clone()).collect();
                 let folder = format!("media/{}/{}/", l.source, l.id);
-                return (address(r), Media { quiz: folder.clone(), folder, names });
+                return (address(r), Media { quiz: folder.clone(), folder, title: None });
             }
             let year = Year::new(l.years.first().map_or("", String::as_str)).1;
             let folder = format!("videos/{}/", brief(&format!("{} {year} {}", l.subject, l.unit)));
             let number = numbers.entry(folder.clone()).or_default();
             *number += 1;
-            let name = |f: &VideoFile| {
-                let end = if r.files.len() > 1 && f.name != STANDARD { "-newer-phones" } else { "" };
-                format!("{number:02}-{}{end}.mp4", brief(&l.title))
-            };
-            let names = r.files.iter().map(name).collect();
-            // Lessons share a folder here, and students look in it for videos only.
-            (address(r), Media { quiz: format!("quiz/{}/", address(r)), folder, names })
+            let title = Some(format!("{number:02}-{}", brief(&l.title)));
+            // Lessons share a folder here, and students look in it for videos and voices only.
+            (address(r), Media { quiz: format!("quiz/{}/", address(r)), folder, title })
         })
         .collect()
 }
 
+fn notes(l: &Lesson) -> String {
+    let notes: Vec<String> = l.guidance.iter().map(|g| esc(g)).collect();
+    if notes.is_empty() {
+        return String::new();
+    }
+    format!("<p class=\"note\">Before you start: {}</p>", notes.join(". "))
+}
+
+/// The lesson as text, without any media.
+fn read_page(r: &Record, captions: &str) -> String {
+    let mut b = format!("<h1>{}</h1>{}", esc(&r.lesson.title), notes(&r.lesson));
+    for p in spoken_text(captions) {
+        let _ = write!(b, "<p>{}</p>", esc(&p));
+    }
+    b + &credit(&r.lesson, "This is what the teacher says in the video.")
+}
+
+/// One way to study the lesson. The link opens the file that plays everywhere; the script uses the player of
+/// the page and the smaller file where that plays.
+fn way(name: &str, text: &str, at: &Media, files: &[VideoFile]) -> String {
+    let (Some(small), Some(standard)) = (files.first(), files.last()) else { return String::new() };
+    format!(
+        "<a data-way=\"{name}\" href=\"../{}{}\" data-many=\"{}\" data-file=\"{}\" data-type=\"{}\" data-few=\"{}\">\
+         {text} <span>{}</span></a>",
+        at.folder, at.name(standard, files), standard.bytes, at.name(small, files), esc(&small.mime), small.bytes,
+        mb(standard.bytes as f64)
+    )
+}
+
+/// `read` is the page with the text and the captions it comes from, if there are any.
 fn lesson_page(
-    r: &Record, captions: Option<&str>, quiz: Option<(&Quiz, String)>, at: &Media, pack: bool,
+    r: &Record, read: Option<(&str, &str)>, quiz: Option<(&Quiz, String)>, at: &Media, pack: bool,
 ) -> String {
     let l = &r.lesson;
     let media = format!("../{}", at.folder);
     let mut b = format!("<h1>{}</h1>", esc(&l.title));
-    let notes: Vec<String> = l.guidance.iter().map(|g| esc(g)).collect();
-    if !notes.is_empty() {
-        let _ = write!(b, "<p class=\"note\">Before you start: {}</p>", notes.join(". "));
+    b += &notes(l);
+    if r.listen.is_some() || read.is_some() {
+        let _ = write!(b, "<style>{STUDY_CSS}</style><p class=\"ways\">");
+        b += &way("watch", "Watch", at, &r.files).replace("<a ", "<a class=\"on\" ");
+        if let Some(listen) = &r.listen {
+            // The script shows this where it plays. Old phones have no smaller file to fall back on.
+            b += &way("slides", "Slides and voice", at, listen.slides.as_slice()).replace("<a ", "<a hidden ");
+            b += &way("voice", "Voice only", at, &listen.sound);
+        }
+        if let Some((html, _)) = read {
+            let version = if pack { String::new() } else { format!("?{}", version(html)) };
+            let _ = write!(
+                b,
+                "<a id=\"read\" href=\"../{}{TEXT}{version}\">Read <span>{:.2} MB</span></a>",
+                at.quiz, html.len() as f64 / 1e6
+            );
+        }
+        b += "</p>";
     }
     // Nothing is downloaded until the student presses play.
     b += "<video id=\"video\" controls preload=\"none\" width=\"1280\" height=\"720\">";
-    for (f, name) in r.files.iter().zip(&at.names) {
+    for f in &r.files {
+        let name = at.name(f, &r.files);
         let _ = write!(
             b,
             "<source src=\"{media}{name}\" type=\"{}\" data-bytes=\"{}\">",
             esc(&f.mime), f.bytes
         );
     }
-    if let Some(vtt) = captions {
+    if let Some((_, vtt)) = read {
         // Chrome refuses caption files from a card or stick, so a pack has them inside the page.
         let from = if pack { format!("data:text/vtt,{}", percent(vtt)) } else { format!("{media}{CAPTIONS}?{}", version(vtt)) };
         let _ = write!(
@@ -363,7 +434,7 @@ fn lesson_page(
     };
     let _ = write!(
         b,
-        "</video><p><span id=\"data\" class=\"data\" data-small=\"{uses} {}\">{uses} {}</span>, {}</p>{buttons}\
+        "</video><p id=\"tools\" hidden></p><p><span id=\"data\" class=\"data\" data-small=\"{uses} {}\">{uses} {}</span>, {}</p>{buttons}\
          <details id=\"other\" hidden><summary>The video does not play well</summary>\
          <p>The older format is larger but easier for a phone to play.</p>\
          <p><button class=\"plain\">Use the older format ({})</button></p></details>",
@@ -386,15 +457,9 @@ fn lesson_page(
             at.quiz, q.images.len(), q.questions(), if q.questions() == 1 { "" } else { "s" }, bytes.div_ceil(1000)
         );
     }
-    if let Some(vtt) = captions {
-        b += "<details><summary>Read the lesson as text</summary>";
-        for p in spoken_text(vtt) {
-            let _ = write!(b, "<p>{}</p>", esc(&p));
-        }
-        b += "</details>";
-    }
     b += "<details><summary>Download the video file</summary>";
-    for (f, name) in r.files.iter().zip(&at.names) {
+    for f in &r.files {
+        let name = at.name(f, &r.files);
         let who = if f.name == STANDARD { "For any phone" } else { "For newer phones" };
         let _ = write!(
             b,
@@ -402,10 +467,15 @@ fn lesson_page(
             slug(&l.title), mb(f.bytes as f64)
         );
     }
-    let _ = write!(
-        b,
-        "</details><div class=\"credit\"><p>{}</p><p>{}. {}. The video was made smaller for slow \
-         internet.</p>",
+    b += "</details>";
+    b += &credit(l, "The video was made smaller for slow internet.");
+    b + "<script src=\"../study.js\"></script>"
+}
+
+/// Who made the lesson, its licence, and what was changed.
+fn credit(l: &Lesson, changed: &str) -> String {
+    let mut b = format!(
+        "<div class=\"credit\"><p>{}</p><p>{}. {}. {changed}</p>",
         esc(&l.attribution), link(&l.licence_url, &l.licence), link(&l.source_url, "Original lesson")
     );
     if !l.third_party.is_empty() {
@@ -478,18 +548,33 @@ pub(crate) fn write(found: &[(PathBuf, Record)], out: &Path, pack: bool) -> Resu
             fs::write(to.join(QUESTIONS), script)?;
             fs::write(out.join("quiz.js"), short(PLAYER))?;
         }
-        let videos = r.files.iter().map(|f| f.name.as_str()).zip(at.names.iter().map(String::as_str));
-        for (from, name) in videos.chain((captions.is_some() && !pack).then_some((CAPTIONS, CAPTIONS))) {
-            link_file(&folder.join(from), &to.join(name))?;
+        let listen = r.listen.iter().flat_map(|l: &Listen| [l.slides.as_slice(), &l.sound]);
+        for files in listen.chain([r.files.as_slice()]) {
+            for f in files {
+                link_file(&folder.join(&f.name), &to.join(at.name(f, files)))?;
+            }
+        }
+        if captions.is_some() && !pack {
+            link_file(&folder.join(CAPTIONS), &to.join(CAPTIONS))?;
         }
         let l = &r.lesson;
         let year = Year::new(l.years.first().map_or("", String::as_str));
         let back = format!("../s/{}-{}.html", slug(&l.subject), slug(&year.1));
+        let file = format!("{}.html", address(r));
+        let read = captions.as_ref().map(|vtt| {
+            let root = "../".repeat(at.quiz.matches('/').count());
+            let (title, back) = (format!("{} (text)", l.title), format!("{root}l/{file}"));
+            page(&root, &title, Some(cover(&l.subject)), Some((&back, "the lesson")), &read_page(r, vtt), pack)
+        });
+        if let Some(html) = &read {
+            fs::create_dir_all(out.join(&at.quiz))?;
+            fs::write(out.join(&at.quiz).join(TEXT), html)?;
+        }
         let html = page(
             "../", &l.title, Some(cover(&l.subject)), Some((&back, &l.subject)),
-            &lesson_page(r, captions.as_deref(), quiz.as_ref().map(|q| (q, quiz_version)), at, pack), pack,
+            &lesson_page(r, read.as_deref().zip(captions.as_deref()), quiz.as_ref().map(|q| (q, quiz_version)), at, pack), pack,
         );
-        fs::write(out.join("l").join(format!("{}.html", address(r))), html)?;
+        fs::write(out.join("l").join(file), html)?;
     }
     for (subject, years) in &subjects {
         let (name, colour) = (slug(subject), Some(cover(subject)));
@@ -506,6 +591,7 @@ pub(crate) fn write(found: &[(PathBuf, Record)], out: &Path, pack: bool) -> Resu
     let home = page("", "School lessons that use very little data", None, None, &home(&subjects, &records, pack), pack);
     fs::write(out.join("style.css"), CSS)?;
     fs::write(out.join("app.js"), short(JS))?;
+    fs::write(out.join("study.js"), short(STUDY))?;
     if pack {
         fs::write(out.join("index.html"), home)?;
         return Ok(());
@@ -513,7 +599,7 @@ pub(crate) fn write(found: &[(PathBuf, Record)], out: &Path, pack: bool) -> Resu
     let saved = page("", "Saved lessons", None, Some(("index.html", "subjects")), SAVED, pack);
     // A new version number makes phones fetch the new home page and script.
     let mut version = DefaultHasher::new();
-    (&home, &saved, CSS, JS, WORKER, PLAYER, SAVER, UPDATER).hash(&mut version);
+    (&home, &saved, CSS, JS, WORKER, PLAYER, SAVER, UPDATER, STUDY).hash(&mut version);
     fs::write(out.join("index.html"), home)?;
     fs::write(out.join("saved.html"), saved)?;
     fs::write(out.join("quiz.js"), short(PLAYER))?;

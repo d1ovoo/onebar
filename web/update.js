@@ -2,17 +2,29 @@
 // phones that have something saved or have opened a quiz.
 (function () {
   'use strict';
-  var doc = document, player = new URL('quiz.js', doc.currentScript.src).href, here = location.href.split(/[?#]/)[0], DAY = 864e5, CHECKED = 'onebar-checked', saved, jpeg;
+  var doc = document, player = new URL('quiz.js', doc.currentScript.src).href, study = player.replace(/quiz\.js$/, 'study.js'), here = location.href.split(/[?#]/)[0], DAY = 864e5, CHECKED = 'onebar-checked', saved, jpeg;
 
   function parse(html) { return new DOMParser().parseFromString(html, 'text/html'); }
   function all(list, job) { return Promise.all(Array.prototype.map.call(list, job)); }
-  function sources(page) { return page.querySelectorAll('#video source'); }
+  // All videos and sound files of a lesson page.
+  function sources(page) {
+    var list = [];
+    all(page.querySelectorAll('#video source'), function (s) { list.push({ src: s.getAttribute('src'), bytes: +s.getAttribute('data-bytes') }); });
+    all(page.querySelectorAll('.ways [data-way]'), function (way) {
+      var standard = way.getAttribute('href'), small = standard.replace(/[^\/]*$/, way.getAttribute('data-file'));
+      if (way.getAttribute('data-way') === 'watch') return;
+      list.push({ src: standard, bytes: +way.getAttribute('data-many') });
+      if (small !== standard) list.push({ src: small, bytes: +way.getAttribute('data-few') });
+    });
+    return list;
+  }
   // Everything small that a lesson page needs. A changed file has a new address there.
   // What may stay on the phone includes the pictures in the other format, from before it learned WebP.
   function files(page, url, stay) {
-    var list = [], track = page.querySelector('track'), quiz = page.getElementById('quiz');
+    var list = [], track = page.querySelector('track'), read = page.getElementById('read'), quiz = page.getElementById('quiz');
     function add(path) { list.push(new URL(path, url).href); }
     if (track) add(track.getAttribute('src'));
+    if (read) add(read.getAttribute('href'));
     if (quiz) {
       var media = quiz.getAttribute('data-media'), version = '?' + quiz.getAttribute('data-version');
       add(media + 'questions.js' + version);
@@ -61,21 +73,23 @@
 
   // The new files lie next to the old ones until the page, which names them, is replaced in one step.
   function swap(url, response, page) {
-    return all(sources(page), function (s) { return saved.match(new URL(s.getAttribute('src'), url).href); }).then(function (videos) {
+    return all(sources(page), function (s) { return saved.match(new URL(s.src, url).href); }).then(function (videos) {
       // Not a lesson, or one whose video is not on this phone.
       if (!videos.some(Boolean)) return;
       return all(files(page, url), function (file) {
         return saved.match(file).then(function (have) {
           return have || fetch(file, { cache: 'no-store' }).then(function (r) {
-            if (r.status !== 200 || /html/.test(r.headers.get('Content-Type'))) throw new Error('missing');
+            if (r.status !== 200 || (!/\.html\?/.test(file) && /html/.test(r.headers.get('Content-Type')))) throw new Error('missing');
             return saved.put(file, r);
           });
         });
       }).then(function () {
-        // A lesson saved without a quiz has nothing to show a new one with.
-        return page.getElementById('quiz') && fetch(player, { cache: 'no-store' }).then(function (r) {
-          if (r.status !== 200) throw new Error('missing');
-          return saved.put(player, r);
+        // A lesson saved before has neither the script for a new quiz nor the one for new ways to study.
+        return all([page.getElementById('quiz') && player, page.querySelector('.ways') && study], function (script) {
+          return script && fetch(script, { cache: 'no-store' }).then(function (r) {
+            if (r.status !== 200) throw new Error('missing');
+            return saved.put(script, r);
+          });
         });
       }).then(function () { return saved.match(url); }).then(function (still) {
         // The student may have removed the lesson in the meantime.
@@ -109,7 +123,7 @@
   // Deletes the small files of a saved lesson that its page does not name, or all of them.
   function tidy(url, page, removed) {
     var keep = removed ? [] : files(page, url, true).concat(open());
-    var folder = new URL('.', new URL(sources(page)[0].getAttribute('src'), url)).href;
+    var folder = new URL('.', new URL(sources(page)[0].src, url)).href;
     return saved.keys().then(function (keys) {
       return all(keys, function (k) {
         if (k.url.indexOf(folder) === 0 && !/\.mp4(\?|$)/.test(k.url) && keep.indexOf(k.url) < 0) return saved.delete(k);
@@ -149,7 +163,7 @@
   // Never fetches a video by itself: that is the student's data.
   function offer(page) {
     all(sources(page), function (s) {
-      var src = new URL(s.getAttribute('src'), here).href, bytes = +s.getAttribute('data-bytes');
+      var src = new URL(s.src, here).href, bytes = s.bytes;
       return saved.match(src).then(function (have) {
         if (!have || length(have) === bytes) return;
         // The page and the video can reach the website at different times.
@@ -162,12 +176,13 @@
   function ask(src, bytes) {
     var box = doc.createElement('p'), button = doc.createElement('button'), state = doc.getElementById('state');
     box.className = 'note';
-    box.appendChild(doc.createTextNode('A better version of this video is available (' + (bytes / 1e6).toFixed(bytes < 9.95e6 ? 1 : 0) + ' MB). Update? '));
+    box.appendChild(doc.createTextNode('A better version of this lesson is available (' + (bytes / 1e6).toFixed(bytes < 9.95e6 ? 1 : 0) + ' MB). Update? '));
     button.textContent = 'Yes, update';
     box.appendChild(button);
     state.parentNode.insertBefore(box, state);
     button.onclick = function () {
       button.disabled = true;
+      if (window.study) window.study.choose(src);
       window.onebarUpdate(src, bytes, function (done) {
         button.disabled = false;
         if (!done) return;

@@ -80,13 +80,12 @@
         return Math.min(total, n * PIECE);
       });
     }
-    // Deletes the pieces, or everything that belongs to this lesson.
+    // Deletes the pieces of this file, or everything that belongs to this lesson.
     function drop(onlyPieces) {
       var folder = src.replace(/[^\/]*$/, '');
       return cache.keys().then(function (keys) {
         return Promise.all(keys.map(function (k) {
-          var mine = k.url === page || k.url.indexOf(folder) === 0;
-          if (mine && (!onlyPieces || k.url.indexOf('?piece=') > 0)) return cache.delete(k);
+          if (onlyPieces ? k.url.indexOf(src + '?piece=') === 0 : k.url === page || k.url.indexOf(folder) === 0) return cache.delete(k);
         }));
       });
     }
@@ -127,6 +126,7 @@
         });
       };
     }
+    if (window.study) window.study(video, plays, function (chosen) { file = chosen; refresh(); });
     if (!offline) return;
 
     // Chrome refuses more than 50 MB.
@@ -137,16 +137,20 @@
     function mine() { return copy(cache, page, file.src, size(file)); }
     refresh = function () {
       if (working || !cache) return;
-      Promise.all([cache.match(page), mine().bytes()].concat([].map.call(sources, function (s) { return cache.match(s.src); }))).then(function (found) {
-        var done = found[1], saved = !!found[0];
-        own = saved && [].filter.call(sources, function (s, i) { return found[i + 2]; })[0];
+      // The videos show the same. Slides and voice are other files, and each can be saved.
+      var same = [].slice.call(sources);
+      if (same.indexOf(file) < 0) same = [file];
+      Promise.all([cache.match(page), mine().bytes()].concat(same.map(function (s) { return cache.match(s.src); }))).then(function (found) {
+        var done = found[1], saved;
+        own = found[0] && same.filter(function (s, i) { return found[i + 2]; })[0];
+        saved = !!own;
         save.hidden = saved;
         save.disabled = false;
         remove.hidden = !saved && !done;
         remove.textContent = saved ? 'Remove from this phone' : 'Delete the saved part';
         save.textContent = done ? 'Continue saving' : 'Save to this phone (' + mb(size(file)) + ' MB)';
-        if (share) share.textContent = sendsFiles() ? 'Send the video to another phone' : 'Share';
-        if (saved) state.textContent = 'Saved. You can watch it without internet.';
+        if (share) share.textContent = sendsFiles() ? 'Send the lesson to another phone' : 'Share';
+        if (saved) state.textContent = 'Saved. It works without internet.';
         else if (done) state.textContent = mb(done) + ' of ' + mb(size(file)) + ' MB are on this phone.';
       });
     };
@@ -197,6 +201,8 @@
       var button = box.firstChild;
       function ready() { return saver().then(function (s) { return s.unit(box); }); }
       box.hidden = false;
+      var ways = box.querySelector('select');
+      if (ways) ways.onchange = ready;
       button.onclick = function () {
         button.disabled = true;
         ready().then(function () { button.onclick(); }, function (e) { button.disabled = false; box.lastChild.textContent = problem(e); });

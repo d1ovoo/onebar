@@ -5,6 +5,7 @@
 //! A run can be stopped at any time and started again. Lessons that fail are written to
 //! `failures.jsonl` and tried again in the next run; the others go on.
 
+use crate::listen::{self, Listen};
 use crate::produce::{produce, Settings, VideoFile};
 use crate::quiz::{self, Quiz, QUIZ};
 use crate::source::{check_licence, Entry, Lesson, Source};
@@ -35,13 +36,16 @@ pub struct Record {
     pub original_bytes: u64,
     pub duration_s: f64,
     pub captions: bool,
+    /// Missing in lessons without sound and in those converted before it existed; see `add_listening`.
+    #[serde(default)]
+    pub listen: Option<Listen>,
     /// Download and conversion together, to predict the time of larger runs.
     pub work_s: f64,
 }
 
 impl Record {
     pub fn bytes(&self) -> u64 {
-        self.files.iter().map(|f| f.bytes).sum()
+        self.files.iter().map(|f| f.bytes).sum::<u64>() + self.listen.iter().flat_map(Listen::files).map(|f| f.bytes).sum::<u64>()
     }
 }
 
@@ -95,13 +99,34 @@ pub fn records(library: &Path) -> Result<Vec<(PathBuf, Record)>> {
     Ok(found)
 }
 
-/// A lesson counts as finished only if its videos are complete.
+/// A lesson counts as finished only if its files are complete.
 fn finished(folder: &Path) -> Option<Record> {
     let record: Record = serde_json::from_slice(&fs::read(folder.join(RECORD)).ok()?).ok()?;
     let complete = |f: &VideoFile| {
         fs::metadata(folder.join(&f.name)).is_ok_and(|on_disk| on_disk.len() == f.bytes)
     };
-    (!record.files.is_empty() && record.files.iter().all(complete)).then_some(record)
+    let listen = record.listen.iter().flat_map(Listen::files).all(complete);
+    (!record.files.is_empty() && record.files.iter().all(complete) && listen).then_some(record)
+}
+
+/// Adds the files for listening to lessons that were converted without them. Returns how many got them.
+pub fn add_listening(library: &Path) -> Result<usize> {
+    let mut added = 0;
+    for (folder, mut record) in records(library)? {
+        if record.listen.is_some() {
+            continue;
+        }
+        let best = &record.files[record.files.len() - 1].name;
+        record.listen = listen::make(&folder.join(best), &folder, &record.files)?;
+        if record.listen.is_some() {
+            // Replaced in one step, so that a stopped run never leaves half a record.
+            let new = folder.join("lesson.json.part");
+            fs::write(&new, serde_json::to_vec_pretty(&record)?)?;
+            rename(&new, &folder.join(RECORD))?;
+            added += 1;
+        }
+    }
+    Ok(added)
 }
 
 /// Ids become folder names and web addresses, so only harmless characters are allowed.
@@ -309,6 +334,7 @@ fn one(
         let original = work.join("original");
         source.video(entry, &original)?;
         let (files, duration_s) = produce(&original, &part, &lesson, settings)?;
+        let listen = listen::make(&original, &part, &files)?;
         let captions = source.captions(entry)?;
         if let Some(text) = &captions {
             fs::write(part.join(CAPTIONS), text)?;
@@ -321,6 +347,7 @@ fn one(
             original_bytes: fs::metadata(&original)?.len(),
             duration_s,
             captions: captions.is_some(),
+            listen,
             work_s: started.elapsed().as_secs_f64(),
         };
         fs::remove_dir_all(&work)?;

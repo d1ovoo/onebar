@@ -1,0 +1,7 @@
+.ways{display:flex;flex-wrap:wrap;margin:14px -6px 0 0}
+.ways a{flex:1;min-width:132px;margin:0 6px 6px 0;padding:9px 10px;border:2px solid #14286e;border-radius:6px;font-weight:bold;text-decoration:none}
+.ways a[hidden]{display:none}
+.ways a.on{background:#14286e;color:#fff}
+.ways span{display:block;font-weight:normal}
+label{white-space:nowrap}
+video.voice{height:170px}
