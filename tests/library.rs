@@ -152,9 +152,9 @@ fn a_batch_survives_bad_lessons_and_continues_where_it_stopped() {
     assert_eq!((third.converted, third.already_done), (0, 2));
     assert_eq!(source.downloads.load(Ordering::Relaxed), 1, "only the broken lesson");
     assert_eq!(Quiz::read(&folder).unwrap().exit.len(), 1);
+    let left_out = fs::read_to_string(library.join("fake/quiz-skipped.jsonl")).unwrap();
+    assert_eq!(left_out.lines().count(), 2, "{left_out}");
     fs::write(folder.join(QUIZ), "{\"exit\":[").unwrap();
     run(&source, &library, &batch).unwrap();
     assert_eq!(Quiz::read(&folder).unwrap().exit.len(), 1, "a damaged quiz is fetched again");
-    let left_out = fs::read_to_string(library.join("fake/quiz-skipped.jsonl")).unwrap();
-    assert_eq!(left_out.lines().count(), 2, "{left_out}");
 }
