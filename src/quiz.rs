@@ -528,12 +528,10 @@ impl Tex {
             let t = text(parts);
             if t.chars().all(char::is_alphanumeric) { t } else { format!("({t})") }
         };
-        // One and a half is 1 1/2, not 11/2. Three times a/2 is 3a/2.
-        if let Self::Fraction(a, b) = self {
-            let number = |t: String| t.chars().all(|c| c.is_ascii_digit());
-            if out.ends_with(|c: char| c.is_ascii_digit()) && number(text(a)) && number(text(b)) {
-                out.push(' ');
-            }
+        // Two numbers must not become one: one and a half is 1 1/2, not 11/2. But 3a/2 needs no space.
+        let digit = |c: char| c.is_ascii_digit();
+        if matches!(self, Self::Fraction(a, _) if out.ends_with(digit) && group(a).starts_with(digit)) {
+            out.push(' ');
         }
         *out += &match self {
             Self::Text(t) => t.clone(),
@@ -605,6 +603,7 @@ mod tests {
         assert_eq!(typed("$$2 \\over 5$$").as_deref(), Some("2/5"));
         assert_eq!(typed("$$1\\frac12$$").as_deref(), Some("1 1/2"));
         assert_eq!(typed("$$3\\frac{a}{2}$$").as_deref(), Some("3a/2"));
+        assert_eq!(typed("$$3\\frac{1}{x}$$").as_deref(), Some("3 1/x"));
         assert_eq!(typed(" $$x^2$$ ").as_deref(), Some("x^2"));
         assert_eq!(typed("cliché").as_deref(), Some("cliché"));
         assert_eq!(typed("$$2\\pi$$"), None);
