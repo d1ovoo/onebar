@@ -54,6 +54,8 @@
         id('data').textContent = 'Uses ' + mb(size(file)) + ' MB';
         refresh();
       };
+      // Only offered, not loaded: the other file costs the student data.
+      watch(function () { return file !== standard; }, function () { other.open = true; });
     }
 
     function size(source) { return +source.getAttribute('data-bytes'); }
@@ -176,6 +178,31 @@
       drop(false).then(function () { state.textContent = 'Removed from this phone.'; refresh(); });
     };
     caches.open('saved').then(function (c) { cache = c; refresh(); }).catch(function () {});
+  }
+
+  // Calls slow() once if the phone cannot keep up: in two checks in a row it dropped over a fifth of the
+  // pictures, or played less than 80% of the time that passed although enough data was there.
+  function watch(wanted, slow) {
+    // readyState also falls when the decoder is too slow, so it cannot tell a slow phone from slow internet.
+    function loaded() {
+      for (var i = 0, b = video.buffered; i < b.length; i++) {
+        if (b.start(i) <= video.currentTime && b.end(i) >= Math.min(video.duration, video.currentTime + 2)) return true;
+      }
+      return false;
+    }
+    var last, bad = 0, timer = setInterval(function () {
+      if (!wanted()) { clearInterval(timer); return; }
+      var q = video.getVideoPlaybackQuality ? video.getVideoPlaybackQuality() : { totalVideoFrames: 0, droppedVideoFrames: 0 };
+      var now = { wall: Date.now(), at: video.currentTime, all: q.totalVideoFrames, lost: q.droppedVideoFrames };
+      var usable = !video.paused && !video.seeking && !doc.hidden && loaded();
+      if (last && usable) {
+        var all = now.all - last.all, lost = now.lost - last.lost;
+        var speed = (now.at - last.at) / video.playbackRate / ((now.wall - last.wall) / 1000);
+        bad = (all >= 10 && lost > all * 0.2) || (speed >= 0 && speed < 0.8) ? bad + 1 : 0;
+        if (bad === 2) { clearInterval(timer); slow(); }
+      }
+      last = usable ? now : null;
+    }, 5000);
   }
 
   function savedList() {
