@@ -302,12 +302,14 @@ fn a_failed_refresh_keeps_the_old_copy() {
     let (api, _) = server(|p, before| match (p, before) {
         // Oak's answer for an unknown subject.
         (BULK, 1) => zip("schema.json", "{}"),
+        (BULK, 2) => zip("maths-secondary.json", "{\"sequence\":"),
         _ => small_oak(p),
     });
     let cache = folder("oak-refresh");
     oak(&api, &cache).list().unwrap();
     let error = oak(&api, &cache).refresh(true).list().unwrap_err().to_string();
     assert!(error.contains("maths-secondary"), "{error}");
+    assert!(oak(&api, &cache).refresh(true).list().is_err());
     assert_eq!(oak(&api, &cache).list().unwrap().len(), 7);
     assert_eq!(std::fs::read_dir(&cache).unwrap().count(), 1);
 }

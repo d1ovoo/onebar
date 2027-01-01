@@ -252,7 +252,11 @@ impl Oak {
         let json = serde_json::json!({ "subjects": [sequence] });
         let body = self.ask("/bulk", Some(&json))?.into_body();
         let saved = save(body, &part).context("cannot download Oak's bulk file");
-        if let Err(e) = saved.and_then(|()| bulk::check(&part, sequence)) {
+        // Read it completely before it replaces a copy that works.
+        let usable = saved
+            .and_then(|()| bulk::check(&part, sequence))
+            .and_then(|()| bulk::read(&part, sequence, &self.key_stage));
+        if let Err(e) = usable {
             let _ = fs::remove_file(&part);
             return Err(e);
         }
