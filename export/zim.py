@@ -70,9 +70,11 @@ def main():
         p.error("title or description is too long for Kiwix")
     if not (a.pack / "index.html").is_file():
         p.error(f"{a.pack} is not a pack")
-    a.zim.unlink(missing_ok=True)
+    # The old file stays until the new one is complete.
+    part = a.zim.with_suffix(".part.zim")
+    part.unlink(missing_ok=True)
     files = sorted(f for f in a.pack.rglob("*") if f.suffix in TYPES)
-    with Creator(a.zim).config_indexing(True, a.language).config_compression(Compression.zstd) as zim:
+    with Creator(part).config_indexing(True, a.language).config_compression(Compression.zstd) as zim:
         zim.set_mainpath("index.html")
         zim.add_illustration(48, icon())
         for name, value in {
@@ -83,6 +85,7 @@ def main():
             zim.add_metadata(name, value)
         for f in files:
             zim.add_item(Entry(a.pack, f))
+    part.replace(a.zim)
     print(f"{a.zim}: {len(files)} files, {a.zim.stat().st_size / 1e6:.1f} MB")
 
 
