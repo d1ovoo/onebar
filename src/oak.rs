@@ -13,23 +13,27 @@
 //! |---|---|
 //! | `bulk-<date>.zip`: curriculum, summaries, transcripts | 1 per subject and phase |
 //! | `<key stage>-videos.json`: which lessons have a video, third-party credits | 1 per 300 |
+//! | `<key stage>-questions.json`: starter and exit quizzes | 1 per 300 |
 //!
-//! Both are fetched again after a week. Oak's licence check is one request in every run and is never
+//! All are fetched again after a week. Oak's licence check is one request in every run and is never
 //! kept, so that lessons which Oak restricts or withdraws are noticed.
 
 mod bulk;
 
+use crate::media;
+use crate::quiz::{Answer, Choice, Image, Mistake, Question, Quiz};
 use crate::source::{Entry, Lesson, Source};
 use anyhow::{anyhow, bail, Context, Result};
 use bulk::{Details, Listed};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use std::thread::sleep;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use ureq::http::{header, HeaderMap, Response};
@@ -42,6 +46,8 @@ const LICENCE_URL: &str =
     "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/";
 const PAGE: usize = 300;
 const TRIES: u32 = 4;
+/// Labels in quiz pictures stay readable at this size, for about 5 KB each.
+const PICTURE: u32 = 480;
 /// Oldest bulk file that is used without fetching a new one.
 const MAX_AGE_DAYS: u64 = 7;
 /// Lessons in one licence check. Oak answers at least 2700.
@@ -72,11 +78,14 @@ pub struct Oak {
     /// Fetch everything again instead of using the cache.
     refresh: bool,
     catalogue: OnceLock<Catalogue>,
+    /// Read or fetched when the first lesson needs them.
+    questions: Mutex<Option<HashMap<String, Questions>>>,
 }
 
 /// What `list` learned about all lessons of the subject.
 #[derive(Debug)]
 struct Catalogue {
+    bulk: PathBuf,
     lessons: HashMap<String, Listed>,
     /// Only lessons that have a video.
     videos: BTreeMap<String, Video>,
@@ -101,6 +110,18 @@ struct Assets {
 struct Asset {
     #[serde(rename = "type")]
     kind: String,
+}
+
+/// Questions stay unread until their lesson needs them, so that one strange question cannot spoil
+/// the answer for 300 lessons.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Questions {
+    lesson_slug: String,
+    #[serde(default)]
+    starter_quiz: Vec<Value>,
+    #[serde(default)]
+    exit_quiz: Vec<Value>,
 }
 
 #[derive(Deserialize)]
@@ -148,6 +169,7 @@ impl Oak {
             cache: cache.to_owned(),
             refresh: false,
             catalogue: OnceLock::new(),
+            questions: Mutex::default(),
         }
     }
 
@@ -323,6 +345,112 @@ impl Oak {
     }
 }
 
+/// Collects the questions of one lesson and fetches each picture once.
+struct Import<'a> {
+    oak: &'a Oak,
+    folder: &'a Path,
+    images: Vec<Image>,
+    places: HashMap<String, usize>,
+}
+
+impl Import<'_> {
+    /// The outer error stops the lesson, for example without internet. The inner one is about this
+    /// question only.
+    fn question(&mut self, q: &Value) -> Result<Result<Question, String>> {
+        let text = |v: &Value| v.as_str().unwrap_or_default().trim().to_owned();
+        let answers: &[Value] = q["answers"].as_array().map_or(&[], Vec::as_slice);
+        let mut image = None;
+        if q["questionImage"]["url"].is_string() {
+            match self.image(&q["questionImage"])? {
+                Ok(n) => image = Some(n),
+                Err(reason) => return Ok(Err(reason)),
+            }
+        }
+        let words_only = |parts: &[&Value]| parts.iter().all(|p| p["content"].is_string());
+        let answer = match q["questionType"].as_str().unwrap_or_default() {
+            "multiple-choice" => {
+                let mut options = Vec::new();
+                for a in answers {
+                    options.push(if a["content"]["url"].is_string() {
+                        match self.image(&a["content"])? {
+                            Ok(n) => Choice::Image(n, text(&a["content"]["text"])),
+                            Err(reason) => return Ok(Err(reason)),
+                        }
+                    } else {
+                        Choice::Text(text(&a["content"]))
+                    });
+                }
+                let right = (0..answers.len()).filter(|n| answers[*n]["distractor"] == false).collect();
+                Answer::Choice { options, right }
+            }
+            "short-answer" => Answer::Short(answers.iter().map(|a| text(&a["content"])).collect()),
+            "match" if answers.iter().all(|a| words_only(&[&a["matchOption"], &a["correctChoice"]])) => {
+                let side = |a: &Value, name: &str| text(&a[name]["content"]);
+                Answer::Match(answers.iter().map(|a| (side(a, "matchOption"), side(a, "correctChoice"))).collect())
+            }
+            "order" if words_only(&answers.iter().collect::<Vec<_>>()) => {
+                let mut sorted: Vec<&Value> = answers.iter().collect();
+                sorted.sort_by_key(|a| a["order"].as_i64());
+                Answer::Order(sorted.iter().map(|a| text(&a["content"])).collect())
+            }
+            "match" | "order" => return Ok(Err("pictures to match or to put in order".into())),
+            other => return Ok(Err(format!("unknown question type \"{other}\""))),
+        };
+        let question = Question { ask: text(&q["question"]), image, answer };
+        Ok(match question.problem() {
+            None => Ok(question),
+            Some(reason) => Err(reason),
+        })
+    }
+
+    fn image(&mut self, from: &Value) -> Result<Result<usize, String>> {
+        let url = from["url"].as_str().unwrap_or_default();
+        if let Some(n) = self.places.get(url) {
+            return Ok(Ok(*n));
+        }
+        let credit = from["attribution"].as_str().unwrap_or_default().trim();
+        // Making a picture smaller changes it, which a few licences do not allow.
+        let name = credit.to_lowercase().replace('-', " ");
+        if name.contains("noderiv") || name.contains("no deriv") || name.contains(" nd ")
+            || name.ends_with(" nd") || name.contains("all rights reserved")
+        {
+            return Ok(Err("the licence of a picture does not allow changed copies".into()));
+        }
+        let original = self.folder.join("picture.part");
+        let mut tries = 0;
+        loop {
+            tries += 1;
+            match self.oak.downloads.get(url).call() {
+                Err(ureq::Error::StatusCode(400..=499)) => {
+                    return Ok(Err("a picture is missing at Oak".into()));
+                }
+                Err(_) if tries < TRIES => sleep(self.oak.pause),
+                Err(e) => return Err(e).context("cannot fetch a quiz picture"),
+                Ok(r) => match save(r.into_body(), &original) {
+                    Ok(()) => break,
+                    Err(_) if tries < TRIES => sleep(self.oak.pause),
+                    Err(e) => return Err(e).context("cannot fetch a quiz picture"),
+                },
+            }
+        }
+        let file = format!("q{}.webp", self.images.len() + 1);
+        let to = self.folder.join(&file);
+        let made = media::small_picture(&original, &to, PICTURE);
+        let _ = fs::remove_file(&original);
+        let Ok((w, h)) = made else { return Ok(Err("a picture cannot be read".into())) };
+        self.images.push(Image {
+            file,
+            w,
+            h,
+            bytes: fs::metadata(&to)?.len(),
+            alt: from["alt"].as_str().unwrap_or_default().trim().to_owned(),
+            credit: credit.to_owned(),
+        });
+        self.places.insert(url.to_owned(), self.images.len() - 1);
+        Ok(Ok(self.images.len() - 1))
+    }
+}
+
 fn parse<T: DeserializeOwned>(response: &mut Response<Body>, path: &str) -> Result<T> {
     response
         .body_mut()
@@ -443,7 +571,7 @@ impl Source for Oak {
             })
             .collect();
         let lessons = lessons.into_iter().map(|l| (l.id.clone(), l)).collect();
-        let _ = self.catalogue.set(Catalogue { lessons, videos });
+        let _ = self.catalogue.set(Catalogue { bulk: file, lessons, videos });
         Ok(entries)
     }
 
@@ -525,6 +653,53 @@ impl Source for Oak {
             }
         };
         Ok(captions.filter(|v| v.starts_with("WEBVTT")))
+    }
+
+    fn quiz(&self, entry: &Entry, folder: &Path) -> Result<Option<Quiz>> {
+        let (catalogue, listed) = self.known(entry)?;
+        let found = {
+            // Other lessons wait here, so that the list is fetched only once.
+            let mut all = self.questions.lock().expect("not poisoned");
+            if all.is_none() {
+                let list: Vec<Questions> =
+                    self.stored(&catalogue.bulk, "questions", || self.pages("questions", ""))?;
+                *all = Some(list.into_iter().map(|q| (q.lesson_slug.clone(), q)).collect());
+            }
+            all.as_ref().and_then(|a| a.get(&entry.id)).cloned()
+        };
+        let Some(found) = found else { return Ok(None) };
+        let fetched: Details;
+        let summary = match &listed.details {
+            Some(d) => d,
+            None => {
+                fetched = self.get(&format!("/v1/lessons/{}/summary", entry.id))?;
+                &fetched
+            }
+        };
+        let mut import = Import { oak: self, folder, images: Vec::new(), places: HashMap::new() };
+        let mut quiz = Quiz {
+            points: summary.key_learning_points.iter().flatten().map(|p| p.key_learning_point.clone()).collect(),
+            mistakes: summary
+                .misconceptions_and_common_mistakes
+                .iter()
+                .flatten()
+                .map(|m| Mistake { mistake: m.misconception.clone(), help: m.response.clone() })
+                .collect(),
+            ..Quiz::default()
+        };
+        for (from, to) in [(&found.starter_quiz, &mut quiz.starter), (&found.exit_quiz, &mut quiz.exit)] {
+            for q in from {
+                match import.question(q)? {
+                    Ok(question) => to.push(question),
+                    Err(reason) => {
+                        let text = q["question"].as_str().unwrap_or_default();
+                        quiz.skipped.push(format!("{reason}: {text}"));
+                    }
+                }
+            }
+        }
+        quiz.images = import.images;
+        Ok(Some(quiz))
     }
 }
 

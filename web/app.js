@@ -19,6 +19,24 @@
   var video = id('video');
   if (video) lesson();
   if (id('saved')) savedList();
+  practice();
+
+  // The quiz script costs nothing until somebody opens a quiz or comes back to one.
+  function practice() {
+    var quiz = id('quiz'), started;
+    try { started = localStorage.getItem('onebar-who'); } catch (e) { return; }
+    function load() {
+      var s = doc.createElement('script');
+      s.src = root + 'quiz.js';
+      s.onerror = function () { if (quiz) quiz.getElementsByTagName('button')[0].disabled = false; };
+      doc.body.appendChild(s);
+    }
+    if (quiz) {
+      quiz.hidden = false;
+      quiz.getElementsByTagName('button')[0].onclick = function () { this.disabled = true; load(); };
+    }
+    if (started && (id('review') || (quiz && location.hash === '#review'))) load();
+  }
 
   function lesson() {
     var sources = video.getElementsByTagName('source'), file = sources[sources.length - 1];
@@ -49,6 +67,12 @@
     var extras = [root + 'style.css', root + 'app.js'];
     var track = video.getElementsByTagName('track')[0];
     if (track) extras.push(track.src);
+    var quiz = id('quiz');
+    if (quiz) {
+      var media = quiz.getAttribute('data-media'), version = '?' + quiz.getAttribute('data-version');
+      extras.push(root + 'quiz.js', media + 'questions.js' + version);
+      for (var q = 1; q <= +quiz.getAttribute('data-pictures'); q++) extras.push(media + 'q' + q + '.webp' + version);
+    }
 
     function pieces() {
       return cache.keys().then(function (keys) {
@@ -112,9 +136,17 @@
         if (whole.size !== total) throw new Error('incomplete');
         return cache.put(file.src, new Response(whole, { headers: { 'Content-Type': 'video/mp4', 'Content-Length': total } }));
       }).then(function () {
-        return cache.addAll(extras);
-      }).then(function () {
-        return cache.add(page); // last: a saved page means that everything is there
+        return fetch(page);
+      }).then(function (r) {
+        if (r.status !== 200) throw new Error('status ' + r.status);
+        return r.clone().text().then(function (html) {
+          // This tab can be older than the page, and then knows other quiz files.
+          var now = /data-version="(\w+)"/.exec(html);
+          if ((now ? now[1] : null) !== (quiz ? quiz.getAttribute('data-version') : null)) throw new Error('changed');
+          return cache.addAll(extras);
+        }).then(function () {
+          return cache.put(page, r); // last: a saved page means that everything is there
+        });
       }).then(function () { return drop(true); }).then(function () {
         working = false;
         refresh();
@@ -124,6 +156,7 @@
         wait(50).then(function () {
           state.textContent = e.name === 'QuotaExceededError'
             ? 'There is not enough free space on this phone. Remove a saved lesson or delete some files, then continue.'
+            : e.message === 'changed' ? 'This lesson has changed. Open this page again, then continue.'
             : 'The connection stopped. What was already saved is kept.';
         });
       });
