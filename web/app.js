@@ -85,10 +85,10 @@
     }
 
     // Pieces of another version of the video must not be mixed with these.
-    function key(n) { return file.src + '?piece=' + n + '&of=' + size(file); }
+    function key(n, of) { return of.src + '?piece=' + n + '&of=' + size(of); }
     function pieces() {
       return cache.keys().then(function (keys) {
-        var of = key('').split('&')[1];
+        var of = key('', file).split('&')[1];
         return keys.filter(function (k) { return k.url.indexOf(file.src + '?piece=') === 0 && k.url.split('&')[1] === of; }).length;
       });
     }
@@ -107,11 +107,11 @@
     };
     function wait(ms) { return new Promise(function (go) { setTimeout(go, ms); }); }
 
-    function piece(n, tries) {
-      var total = size(file), from = n * PIECE, to = Math.min(total, from + PIECE) - 1;
-      return cache.match(key(n)).then(function (have) {
+    function piece(n, of, tries) {
+      var total = size(of), from = n * PIECE, to = Math.min(total, from + PIECE) - 1;
+      return cache.match(key(n, of)).then(function (have) {
         if (have) return;
-        return fetch(file.src, { headers: { Range: 'bytes=' + from + '-' + to }, cache: 'no-store' }).then(function (r) {
+        return fetch(of.src, { headers: { Range: 'bytes=' + from + '-' + to }, cache: 'no-store' }).then(function (r) {
           if (r.status !== 206 && r.status !== 200) throw new Error('status ' + r.status);
           var range = /\/(\d+)$/.exec(r.headers.get('Content-Range'));
           if (range && +range[1] !== total) throw new Error('changed');
@@ -120,11 +120,11 @@
           // A server without partial downloads sends the whole file each time: take our part.
           if (b.size === total) b = b.slice(from, to + 1);
           if (b.size !== to - from + 1) throw new Error('cut off');
-          return cache.put(key(n), new Response(b));
+          return cache.put(key(n, of), new Response(b));
         });
       }).catch(function (e) {
         if (tries > 0 && e.name !== 'QuotaExceededError' && e.message !== 'changed') {
-          return wait(2000).then(function () { return piece(n, tries - 1); });
+          return wait(2000).then(function () { return piece(n, of, tries - 1); });
         }
         throw e;
       });
@@ -132,7 +132,8 @@
 
     // Fetches the video, then does the rest.
     function keep(rest, done) {
-      var total = size(file), count = Math.ceil(total / PIECE);
+      // The student can switch to the other video in the meantime.
+      var of = file, total = size(of), count = Math.ceil(total / PIECE);
       working = true;
       save.disabled = true;
       save.textContent = 'Saving';
@@ -140,16 +141,16 @@
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
       function next(n) {
         state.textContent = mb(Math.min(total, n * PIECE)) + ' of ' + mb(total) + ' MB';
-        return n < count ? piece(n, 3).then(function () { return next(n + 1); }) : null;
+        return n < count ? piece(n, of, 3).then(function () { return next(n + 1); }) : null;
       }
       next(0).then(function () {
         var all = [];
-        for (var n = 0; n < count; n++) all.push(cache.match(key(n)).then(function (r) { return r.blob(); }));
+        for (var n = 0; n < count; n++) all.push(cache.match(key(n, of)).then(function (r) { return r.blob(); }));
         return Promise.all(all);
       }).then(function (parts) {
         var whole = new Blob(parts, { type: 'video/mp4' });
         if (whole.size !== total) throw new Error('incomplete');
-        return cache.put(file.src, new Response(whole, { headers: { 'Content-Type': 'video/mp4', 'Content-Length': total } }));
+        return cache.put(of.src, new Response(whole, { headers: { 'Content-Type': 'video/mp4', 'Content-Length': total } }));
       }).then(rest).then(function () { return drop(true); }).then(function () {
         working = false;
         refresh();
