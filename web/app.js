@@ -193,6 +193,7 @@
         bad = all >= 10 && lost > all * 0.2 ? bad + 1 : 0;
         if (bad === 2) { clearInterval(timer); slow(); }
       }
+      if (!now) bad = 0;
       last = now;
     }, 5000);
   }
