@@ -92,7 +92,8 @@ fn open(file: &Path) -> Result<ZipArchive<BufReader<File>>> {
     ZipArchive::new(BufReader::new(File::open(file)?)).context("Oak's bulk file is damaged")
 }
 
-/// All published lessons of a key stage, each once, in the order of teaching.
+/// All published lessons of a key stage, each once. Lessons are in the order of teaching within their
+/// unit; Oak gives no order for the units.
 pub fn read(file: &Path, subject: &str, key_stage: &str) -> Result<Vec<Listed>> {
     let mut zip = open(file)?;
     let content: Content = serde_json::from_reader(BufReader::new(zip.by_name(&format!("{subject}.json"))?))
