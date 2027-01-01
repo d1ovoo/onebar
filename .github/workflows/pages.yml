@@ -11,6 +11,11 @@ on:
 permissions:
   contents: read
 
+# Whole runs wait for each other, so that an older build cannot replace a newer website.
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   # A finished `onebar site` folder, kept in a release so that no videos are in the repository.
   DEMO_URL: https://github.com/d1ovoo/onebar/releases/download/demo-1/onebar-demo.zip
@@ -47,9 +52,6 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
-    concurrency:
-      group: pages
-      cancel-in-progress: false
     steps:
       - id: deploy
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
