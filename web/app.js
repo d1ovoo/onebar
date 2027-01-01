@@ -20,16 +20,26 @@
   if (video) lesson();
   if (id('saved')) savedList();
   practice();
+  if (offline && navigator.onLine && (video || id('review'))) {
+    // Only phones that keep something fetch the script that keeps it up to date.
+    Promise.all([caches.has('quiz'), caches.open('saved').then(function (c) { return c.keys(); })]).then(function (found) {
+      if (found[0] || found[1].some(function (k) { return /\.html$/.test(k.url); })) script('update.js');
+    }).catch(function () {});
+  }
+
+  function script(name, failed) {
+    var s = doc.createElement('script');
+    s.src = root + name;
+    s.onerror = failed;
+    doc.body.appendChild(s);
+  }
 
   // The quiz script costs nothing until somebody opens a quiz or comes back to one.
   function practice() {
     var quiz = id('quiz'), started;
     try { started = localStorage.getItem('onebar-who'); } catch (e) { return; }
     function load() {
-      var s = doc.createElement('script');
-      s.src = root + 'quiz.js';
-      s.onerror = function () { if (quiz) quiz.getElementsByTagName('button')[0].disabled = false; };
-      doc.body.appendChild(s);
+      script('quiz.js', function () { if (quiz) quiz.getElementsByTagName('button')[0].disabled = false; });
     }
     if (quiz) {
       quiz.hidden = false;
@@ -76,9 +86,12 @@
       for (var q = 1; q <= +quiz.getAttribute('data-pictures'); q++) extras.push(media + 'q' + q + '.webp' + version);
     }
 
+    // Pieces of another version of the video must not be mixed with these.
+    function key(n, of) { return of.src + '?piece=' + n + '&of=' + size(of); }
     function pieces() {
       return cache.keys().then(function (keys) {
-        return keys.filter(function (k) { return k.url.indexOf(file.src + '?piece=') === 0; }).length;
+        var of = key('', file).split('&')[1];
+        return keys.filter(function (k) { return k.url.indexOf(file.src + '?piece=') === 0 && k.url.split('&')[1] === of; }).length;
       });
     }
     refresh = function () {
@@ -96,30 +109,33 @@
     };
     function wait(ms) { return new Promise(function (go) { setTimeout(go, ms); }); }
 
-    function piece(n, tries) {
-      var total = size(file), from = n * PIECE, to = Math.min(total, from + PIECE) - 1;
-      var key = file.src + '?piece=' + n;
-      return cache.match(key).then(function (have) {
+    function piece(n, of, tries) {
+      var total = size(of), from = n * PIECE, to = Math.min(total, from + PIECE) - 1;
+      return cache.match(key(n, of)).then(function (have) {
         if (have) return;
-        return fetch(file.src, { headers: { Range: 'bytes=' + from + '-' + to }, cache: 'no-store' }).then(function (r) {
+        return fetch(of.src, { headers: { Range: 'bytes=' + from + '-' + to }, cache: 'no-store' }).then(function (r) {
           if (r.status !== 206 && r.status !== 200) throw new Error('status ' + r.status);
+          var range = /\/(\d+)$/.exec(r.headers.get('Content-Range'));
+          if (range && +range[1] !== total) throw new Error('changed');
           return r.blob();
         }).then(function (b) {
           // A server without partial downloads sends the whole file each time: take our part.
           if (b.size === total) b = b.slice(from, to + 1);
           if (b.size !== to - from + 1) throw new Error('cut off');
-          return cache.put(key, new Response(b));
+          return cache.put(key(n, of), new Response(b));
         });
       }).catch(function (e) {
-        if (tries > 0 && e.name !== 'QuotaExceededError') {
-          return wait(2000).then(function () { return piece(n, tries - 1); });
+        if (tries > 0 && e.name !== 'QuotaExceededError' && e.message !== 'changed') {
+          return wait(2000).then(function () { return piece(n, of, tries - 1); });
         }
         throw e;
       });
     }
 
-    save.onclick = function () {
-      var total = size(file), count = Math.ceil(total / PIECE);
+    // Fetches the video, then does the rest.
+    function keep(rest, done) {
+      // The student can switch to the other video in the meantime.
+      var of = file, total = size(of), count = Math.ceil(total / PIECE);
       working = true;
       save.disabled = true;
       save.textContent = 'Saving';
@@ -127,31 +143,20 @@
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
       function next(n) {
         state.textContent = mb(Math.min(total, n * PIECE)) + ' of ' + mb(total) + ' MB';
-        return n < count ? piece(n, 3).then(function () { return next(n + 1); }) : null;
+        return n < count ? piece(n, of, 3).then(function () { return next(n + 1); }) : null;
       }
       next(0).then(function () {
         var all = [];
-        for (var n = 0; n < count; n++) all.push(cache.match(file.src + '?piece=' + n).then(function (r) { return r.blob(); }));
+        for (var n = 0; n < count; n++) all.push(cache.match(key(n, of)).then(function (r) { return r.blob(); }));
         return Promise.all(all);
       }).then(function (parts) {
         var whole = new Blob(parts, { type: 'video/mp4' });
         if (whole.size !== total) throw new Error('incomplete');
-        return cache.put(file.src, new Response(whole, { headers: { 'Content-Type': 'video/mp4', 'Content-Length': total } }));
-      }).then(function () {
-        return fetch(page);
-      }).then(function (r) {
-        if (r.status !== 200) throw new Error('status ' + r.status);
-        return r.clone().text().then(function (html) {
-          // This tab can be older than the page, and then knows other quiz files.
-          var now = /data-version="(\w+)"/.exec(html);
-          if ((now ? now[1] : null) !== (quiz ? quiz.getAttribute('data-version') : null)) throw new Error('changed');
-          return cache.addAll(extras);
-        }).then(function () {
-          return cache.put(page, r); // last: a saved page means that everything is there
-        });
-      }).then(function () { return drop(true); }).then(function () {
+        return cache.put(of.src, new Response(whole, { headers: { 'Content-Type': 'video/mp4', 'Content-Length': total } }));
+      }).then(rest).then(function () { return drop(true); }).then(function () {
         working = false;
         refresh();
+        done(true);
       }).catch(function (e) {
         working = false;
         refresh();
@@ -160,8 +165,30 @@
             ? 'There is not enough free space on this phone. Remove a saved lesson or delete some files, then continue.'
             : e.message === 'changed' ? 'This lesson has changed. Open this page again, then continue.'
             : 'The connection stopped. What was already saved is kept.';
+          done(false);
         });
       });
+    }
+    // This tab can be older than the page, and then knows other small files.
+    function versions(html) { return String(html.match(/data-version="\w+|captions\.vtt\?\w+/g)); }
+    save.onclick = function () {
+      keep(function () {
+        return fetch(page, { cache: 'no-cache' }).then(function (r) {
+          if (r.status !== 200) throw new Error('status ' + r.status);
+          return r.clone().text().then(function (html) {
+            if (versions(html) !== versions(doc.body.innerHTML)) throw new Error('changed');
+            return cache.addAll(extras);
+          }).then(function () {
+            return cache.put(page, r); // last: a saved page means that everything is there
+          });
+        });
+      }, function () {});
+    };
+    // For update.js, when the student wants the new version of a saved video.
+    window.onebarUpdate = function (src, bytes, done) {
+      for (var i = 0; i < sources.length; i++) if (sources[i].src === src) file = sources[i];
+      file.setAttribute('data-bytes', bytes);
+      keep(function () {}, done);
     };
 
     // Deletes the pieces, or everything that belongs to this lesson.
