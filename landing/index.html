@@ -10,99 +10,226 @@
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://d1ovoo.github.io/onebar/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23f2a900' d='M1 11h3v4H1z'/%3E%3Cpath fill='%2314286e' opacity='.35' d='M5 8h3v7H5zm4-3h3v10H9zm4-4h3v14h-3z'/%3E%3C/svg%3E">
-<style>
-*{box-sizing:border-box}
-body{margin:0;color:#1c1c1c;background:#fff;font:18px/1.55 sans-serif}
-.w{max-width:58em;margin:0 auto;padding:0 20px}
-h1,h2,h3,.logo,.n{font-family:"Roboto Condensed",sans-serif-condensed,"Arial Narrow",Arial,sans-serif;line-height:1.12}
-h1{font-size:40px;max-width:15em;margin:0 0 16px}
-h2{font-size:29px;color:#14286e;margin:0 0 12px}
-h3{font-size:21px;color:#14286e;margin:0 0 4px}
-p{margin:0 0 14px;max-width:38em}
-a{color:#1440b8}
-a:focus{outline:3px solid #f2a900;outline-offset:2px}
-.top{background:#14286e;color:#fff;padding-bottom:44px}
-.top a{color:#fff}
-.nav{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;padding-top:14px;margin-bottom:44px}
-.nav a{display:inline-block;padding:10px 0;margin-left:20px}
-.nav .logo{margin:0;font-size:25px;font-weight:bold;text-decoration:none}
-.logo svg{width:25px;height:23px;margin-right:9px;vertical-align:-2px}
-.lead{font-size:21px}
-.b{display:inline-block;margin:10px 12px 0 0;padding:12px 20px;border:2px solid #f2a900;border-radius:6px;font-weight:bold;text-decoration:none}
-.top .b.f,.b.f{background:#f2a900;color:#14204e}
-.s{padding-top:48px}
-.bar{height:34px;background:#8a93ad;border-radius:2px}
-.bar.o{width:3.93%;background:#f2a900}
-.n{margin:16px 0 5px;font-size:21px}
-.small{font-size:16px;color:#4a4a4a}
-.c{display:flex;flex-wrap:wrap;margin:0 -14px}
-.c div{width:33.33%;padding:12px 14px}
-.p{margin-top:52px;padding:38px 0 40px;background:#eef2fb}
-ul{margin:0 0 14px;padding-left:22px;max-width:38em}
-li{margin-bottom:6px}
-footer{padding:28px 0 40px;font-size:16px;color:#4a4a4a}
-@media(max-width:680px){h1{font-size:33px}.nav{margin-bottom:30px}.nav span a{margin:0 20px 0 0}.c div{width:100%}}
-</style>
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header class="top"><div class="w">
-<nav class="nav">
-<a class="logo" href="./"><svg viewBox="0 0 25 23" aria-hidden="true"><path fill="#f2a900" d="M0 17h5v6H0z"/><path fill="#fff" opacity=".35" d="M6.500 12h5v11h-5zM13 6h5v17h-5zM19.500 0h5v23h-5z"/></svg>onebar</a>
-<span><a href="demo/index.html">Demo</a><a href="#partners">Partners</a><a href="https://github.com/d1ovoo/onebar">GitHub</a></span>
-</nav>
-<h1>School lessons that work on one bar of signal</h1>
-<p class="lead">Lesson videos are too big for many students. onebar makes them about 25 times smaller, so that slow or expensive internet is enough to watch them.</p>
-<a class="b f" href="demo/index.html">Try the demo</a>
-<a class="b" href="#partners">Add your lessons</a>
-</div></header>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <nav class="shell nav" aria-label="Main navigation">
+    <a class="brand" href="./"><svg viewBox="0 0 25 23" aria-hidden="true"><path fill="#f2a900" d="M0 17h5v6H0z"/><path fill="currentColor" opacity=".35" d="M6.5 12h5v11h-5zM13 6h5v17h-5zM19.5 0h5v23h-5z"/></svg>onebar</a>
+    <ul class="nav-links">
+      <li><a href="demo/index.html">Demo</a></li>
+      <li><a href="#benchmarks">Benchmarks</a></li>
+      <li><a href="#features">Features</a></li>
+      <li><a href="#partners">Partners</a></li>
+      <li><a href="#contributors">Contributors</a></li>
+      <li><a href="https://github.com/d1ovoo/onebar">GitHub</a></li>
+    </ul>
+    <a class="button button-gold nav-cta" href="demo/index.html">Try the demo <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
 
-<main>
-<section class="s w">
-<h2>The same six lessons, before and after</h2>
-<p class="n">Original videos: 218 MB</p><div class="bar"></div>
-<p class="n">With onebar: 8.6 MB</p><div class="bar o"></div>
-<p class="small" style="margin-top:14px">32 minutes of real, openly licensed lessons. Phones that cannot play the newest video format get a 20 MB version. <a href="https://github.com/d1ovoo/onebar/blob/main/PLAN.md#what-students-download">See every measurement</a></p>
-</section>
+<main id="main">
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="shell hero-grid">
+      <div>
+        <p class="eyebrow hero-eyebrow">Open education · Low bandwidth</p>
+        <h1 id="hero-title">School lessons that work on <em>one bar of signal</em></h1>
+        <p class="hero-copy">A slow or expensive connection shouldn’t keep a student from class. onebar shrinks lesson videos and makes them easy to save, so students can keep learning even when the signal drops.</p>
+        <div class="actions">
+          <a class="button button-gold" href="demo/index.html">Try the live demo <span aria-hidden="true">↗</span></a>
+          <a class="button button-quiet" href="#partners">Partner with us</a>
+        </div>
+        <p class="hero-note">Free, open source and not for profit.</p>
+      </div>
+      <figure class="preview">
+        <div class="preview-stage" aria-hidden="true">
+          <div class="desktop">
+            <div class="window-bar"><span class="window-dots"></span><span>onebar / student portal</span></div>
+            <div class="lesson desktop-lesson">
+              <div class="lesson-meta">Maths <span> / </span> Year 7</div>
+              <div class="lesson-title">Plotting coordinates</div>
+              <div class="lesson-size">2.6 MB <span>· 10 min video</span></div>
+              <div class="lesson-modes"><span>Video</span><span>Slides + voice</span><span>Voice</span><span>Text</span></div>
+              <div class="lesson-slide">
+                <div><span>Lesson 01</span><strong>Find the point on the grid</strong></div>
+                <svg viewBox="0 0 144 112" focusable="false">
+                  <path d="M24 8v88M48 8v88M72 8v88M96 8v88M120 8v88M12 24h120M12 48h120M12 72h120" fill="none" stroke="#aeb9d9"/>
+                  <path d="M24 8v88h108" fill="none" stroke="#14286e" stroke-width="2"/>
+                  <path d="M24 48h72v48" fill="none" stroke="#14286e" stroke-dasharray="4 4"/>
+                  <circle cx="96" cy="48" r="5" fill="#f2a900"/>
+                  <text x="102" y="39" fill="#14286e" font-size="12">(3, 2)</text>
+                </svg>
+              </div>
+              <div class="lesson-save">↓ Save offline <small>Resumes if signal drops</small></div>
+            </div>
+          </div>
+          <div class="phone">
+            <div class="phone-camera"></div>
+            <div class="lesson phone-lesson">
+              <div class="lesson-meta">Maths <span> / </span> Year 7</div>
+              <div class="lesson-title">Plotting coordinates</div>
+              <div class="lesson-size">2.6 MB <span>· AV1 video</span></div>
+              <div class="lesson-modes"><span>Video</span><span>Slides + voice</span><span>Voice</span><span>Text</span></div>
+              <div class="lesson-save">↓ Save offline</div>
+              <div class="save-note">Resume at any time</div>
+              <div class="quiz-badge">✓ Offline quiz</div>
+            </div>
+          </div>
+        </div>
+        <figcaption><span aria-hidden="true"></span> Student portal preview: download size, four study modes, resumable saving and an offline quiz.</figcaption>
+      </figure>
+    </div>
+  </section>
 
-<section class="s w">
-<h2>Made for the phone a student already has</h2>
-<div class="c">
-<div><h3>Ten minutes, about 2.6 MB</h3><p>Every lesson shows its size before anything is downloaded. Nothing plays by itself.</p></div>
-<div><h3>Save once, watch offline</h3><p>If the connection breaks while saving, the part that has arrived is kept.</p></div>
-<div><h3>No account, no adverts</h3><p>No trackers either. Lessons open in the browser, with nothing to install.</p></div>
-</div>
-</section>
+  <section class="metric-strip" aria-label="onebar at a glance">
+    <dl class="shell metrics">
+      <div><dt>25×</dt><dd><strong>Smaller video files</strong><span>218 MB → 8.6 MB across six lessons</span></dd></div>
+      <div><dt>2.6 MB</dt><dd><strong>Per 10-minute lesson</strong><span>Using AV1 video</span></dd></div>
+      <div><dt>0</dt><dd><strong>Accounts, ads or trackers</strong><span>Just open a lesson and learn</span></dd></div>
+      <div><dt>100%</dt><dd><strong>Offline-ready</strong><span>Browser, SD card, USB or Kiwix</span></dd></div>
+    </dl>
+  </section>
 
-<section class="s w">
-<h2>Even less data, or no internet at all</h2>
-<div class="c">
-<div><h3>Slides, voice, or text</h3><p>Switch from video to slides with voice, voice alone, or a text transcript that loads no media.</p></div>
-<div><h3>Offline quizzes with review</h3><p>Starter and exit quizzes load only when opened, work offline, and bring questions back after 1 to 35 days.</p></div>
-<div><h3>Share without a connection</h3><p>Export units as offline packs for SD cards, USB sticks, Quick Share, Bluetooth, or a classroom Wi-Fi box with Kiwix.</p></div>
-</div>
-</section>
+  <section class="shell section" id="benchmarks">
+    <div class="section-intro">
+      <p class="eyebrow">01 / Benchmarks</p>
+      <h2>Same lessons. Far fewer megabytes.</h2>
+      <p>We measured six real lessons totalling 32 minutes. AV1 uses the least data; H.264 is the smaller alternative for devices that can’t play AV1.</p>
+    </div>
+    <div class="chart">
+      <h3>Total video size</h3>
+      <ul class="chart-series">
+        <li class="series-original"><div><strong>Original</strong><span>217.8 MB</span></div><span class="bar-track" aria-hidden="true"></span></li>
+        <li class="series-h264"><div><strong>H.264 <code>lesson.mp4</code></strong><span>20.39 MB</span></div><span class="bar-track" aria-hidden="true"></span></li>
+        <li class="series-av1"><div><strong>AV1 <code>small.mp4</code></strong><span>8.56 MB</span></div><span class="bar-track" aria-hidden="true"></span></li>
+      </ul>
+    </div>
+    <div class="table-scroll" role="region" aria-labelledby="benchmark-caption" tabindex="0">
+      <table>
+        <caption id="benchmark-caption">Lesson-by-lesson measurements</caption>
+        <thead>
+          <tr><th scope="col">Lesson</th><th scope="col">Original</th><th scope="col"><code>small.mp4</code><span>AV1</span></th><th scope="col"><code>lesson.mp4</code><span>H.264</span></th><th scope="col">KB/min<span>AV1</span></th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">adaptive_teaching</th><td>44.7 MB</td><td>1.37 → 0.83 MB</td><td>2.59 → 1.89 MB</td><td>233 → 141</td></tr>
+          <tr><th scope="row">art_perspective</th><td>28.7 MB</td><td>0.45 → 0.35 MB</td><td>1.63 → 1.27 MB</td><td>313 → 244</td></tr>
+          <tr><th scope="row">chemistry_practical</th><td>25.4 MB</td><td>1.21 → 1.07 MB</td><td>3.91 → 3.17 MB</td><td>383 → 336</td></tr>
+          <tr><th scope="row">log_plots</th><td>24.5 MB</td><td>1.56 → 0.80 MB</td><td>2.21 → 1.54 MB</td><td>256 → 132</td></tr>
+          <tr><th scope="row">maths_architecture</th><td>23.6 MB</td><td>1.57 → 1.12 MB</td><td>2.45 → 2.07 MB</td><td>491 → 350</td></tr>
+          <tr><th scope="row">sem_lecture</th><td>70.8 MB</td><td>5.22 → 4.40 MB</td><td>11.90 → 10.45 MB</td><td>412 → 347</td></tr>
+        </tbody>
+        <tfoot>
+          <tr><th scope="row">Total<span>32 minutes</span></th><td>217.8 MB</td><td>11.37 → 8.56 MB</td><td>24.69 → 20.39 MB</td><td>351 → 264</td></tr>
+        </tfoot>
+      </table>
+    </div>
+    <p class="section-note">Arrows show the measurements before and after encoder improvements. <a href="https://github.com/d1ovoo/onebar/blob/main/PLAN.md#what-students-download">Read the full benchmark notes <span aria-hidden="true">↗</span></a></p>
+  </section>
 
-<section class="p" id="partners"><div class="w">
-<h2>Partner with us</h2>
-<p>Do you run a learning site or app, a school website or an education channel? Your lessons can reach students who cannot load them today.</p>
-<ul>
-<li>It costs you nothing.</li>
-<li>Your name, your licence and a link to your original are on every lesson page.</li>
-<li>You may use the small versions yourself, or run onebar on your own computers.</li>
-</ul>
-<p>You need the right to let us share a smaller copy. Creative Commons licences that allow changes are fine.</p>
-<a class="b f" href="https://github.com/d1ovoo/onebar/issues/new?template=partner.yml">Suggest your lessons</a>
-<p class="small" style="margin-top:12px">The form is public and needs a free GitHub account.</p>
-</div></section>
+  <section class="features section" id="features">
+    <div class="shell">
+      <div class="section-intro">
+        <p class="eyebrow">02 / Features &amp; mission</p>
+        <h2>Built for the phone a student already has.</h2>
+        <p>Students should get to choose what to download, when to save it and how to study with the data they have.</p>
+      </div>
+      <aside class="mission" aria-label="Why the student portal is separate">
+        <strong>Every kilobyte counts.</strong>
+        <p>This landing page is for schools and contributors. The <a href="demo/index.html">student portal</a> is separate, with a strict kilobyte budget so the page itself uses very little of a student’s data.</p>
+      </aside>
+      <ul class="feature-grid">
+        <li>
+          <span class="feature-number" aria-hidden="true">01</span>
+          <h3>Size upfront, no autoplay</h3>
+          <p>See how much data a lesson will use before playing or saving it. Video never starts on its own.</p>
+        </li>
+        <li>
+          <span class="feature-number" aria-hidden="true">02</span>
+          <h3>Resumable offline saving</h3>
+          <p>If a connection drops mid-save, the student can pick up from where the download stopped.</p>
+        </li>
+        <li>
+          <span class="feature-number" aria-hidden="true">03</span>
+          <h3>Four study modes</h3>
+          <p>Choose Video, Slides + voice, Voice or Text. The transcript loads without any media.</p>
+        </li>
+        <li>
+          <span class="feature-number" aria-hidden="true">04</span>
+          <h3>Offline quizzes with spaced review</h3>
+          <p>Starter and exit quizzes work offline. Questions come back for review after 1–35 days.</p>
+        </li>
+        <li>
+          <span class="feature-number" aria-hidden="true">05</span>
+          <h3>Share without internet</h3>
+          <p>Copy offline packs to an SD card or USB stick, share videos with Quick Share or Bluetooth, or serve a pack locally with Kiwix.</p>
+        </li>
+        <li>
+          <span class="feature-number" aria-hidden="true">06</span>
+          <h3>No accounts, ads or trackers</h3>
+          <p>Lessons open in the browser. There’s nothing to install, no sign-in and no ads to skip.</p>
+        </li>
+      </ul>
+    </div>
+  </section>
 
-<section class="s w">
-<h2>Open and not for profit</h2>
-<p>onebar is open source under the MIT licence. Anyone can check how it works, use it and <a href="https://github.com/d1ovoo/onebar/blob/main/CONTRIBUTING.md">help to improve it</a>.</p>
-</section>
+  <section class="shell section" id="partners">
+    <div class="partner-panel">
+      <div>
+        <p class="eyebrow">03 / For education partners</p>
+        <h2>Help your lessons reach more students.</h2>
+        <p>Run a school, learning site or education channel? If your licence allows sharing adapted copies, onebar can help students use your lessons on slow connections and offline.</p>
+        <a class="button button-gold" href="https://github.com/d1ovoo/onebar/issues/new?template=partner.yml">Suggest your lessons <span aria-hidden="true">↗</span></a>
+        <p class="partner-note">The form is public and needs a free GitHub account.</p>
+      </div>
+      <ul class="partner-promises">
+        <li><strong>Free to use</strong><span>There’s no fee to take part.</span></li>
+        <li><strong>Your work stays credited</strong><span>Every lesson page names you, shows the licence and links to the original.</span></li>
+        <li><strong>Host it yourself</strong><span>Use the smaller copies on your own site or run onebar yourself.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="shell section contributor-section" id="contributors">
+    <div class="contributor-grid">
+      <div class="section-intro">
+        <p class="eyebrow">04 / Open source</p>
+        <h2>Build with us.</h2>
+        <p>onebar’s code is MIT-licensed and built with Rust, FFmpeg and SVT-AV1. Help test a lesson on an older phone, suggest content, report a bug or improve the code.</p>
+        <ul class="resource-links">
+          <li><a href="https://github.com/d1ovoo/onebar/blob/main/CONTRIBUTING.md">Contributing guide <span aria-hidden="true">↗</span></a></li>
+          <li><a href="https://github.com/d1ovoo/onebar/blob/main/PLAN.md">Project plan <span aria-hidden="true">↗</span></a></li>
+          <li><a href="https://github.com/d1ovoo/onebar">GitHub repo <span aria-hidden="true">↗</span></a></li>
+        </ul>
+      </div>
+      <div class="terminal">
+        <h3>CLI quick start</h3>
+        <p>With onebar installed, fetch lessons from Oak (requires an API key) or convert a local folder. Then build a site or export an offline pack.</p>
+        <pre><code>onebar oak ks3 maths --limit 3
+onebar folder &lt;path&gt;
+onebar site
+onebar pack --subject maths --year 7</code></pre>
+        <a href="https://github.com/d1ovoo/onebar#needs">Setup instructions <span aria-hidden="true">↗</span></a>
+      </div>
+    </div>
+  </section>
 </main>
 
-<footer class="w">
-<p>The demo contains lessons by Oak National Academy, licensed under the <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/">Open Government Licence v3.0</a> except where otherwise stated. onebar is not run or endorsed by Oak National Academy or any other maker of lessons. <a href="https://github.com/d1ovoo/onebar/blob/main/CONTENT-LICENSING.md">Who owns what</a></p>
+<footer class="site-footer">
+  <div class="shell footer-grid">
+    <div>
+      <a class="brand" href="./"><svg viewBox="0 0 25 23" aria-hidden="true"><path fill="#f2a900" d="M0 17h5v6H0z"/><path fill="currentColor" opacity=".35" d="M6.5 12h5v11h-5zM13 6h5v17h-5zM19.5 0h5v23h-5z"/></svg>onebar</a>
+      <p>The demo contains lessons by Oak National Academy, licensed under the <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/">Open Government Licence v3.0</a> except where otherwise stated. onebar is independent and is not run, sponsored or endorsed by Oak National Academy or any other lesson maker.</p>
+    </div>
+    <nav aria-label="Footer">
+      <ul class="footer-links">
+        <li><a href="https://github.com/d1ovoo/onebar/blob/main/CONTENT-LICENSING.md">Content licensing</a></li>
+        <li><a href="https://github.com/d1ovoo/onebar/blob/main/LICENSE">MIT licence</a></li>
+        <li><a href="demo/index.html">Demo</a></li>
+        <li><a href="https://github.com/d1ovoo/onebar">GitHub</a></li>
+      </ul>
+    </nav>
+  </div>
 </footer>
 </body>
 </html>
