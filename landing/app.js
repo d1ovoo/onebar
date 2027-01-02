@@ -113,7 +113,7 @@ function countUp(state) {
   if (!motion.matches) return;
   const start = performance.now();
   function tick(now) {
-    const progress = Math.min(1, (now - start) / 950);
+    const progress = Math.max(0, Math.min(1, (now - start) / 950));
     if (!motion.matches || progress === 1) {
       state.element.textContent = state.final;
       return;
