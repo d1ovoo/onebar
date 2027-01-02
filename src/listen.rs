@@ -95,9 +95,15 @@ fn full_pictures(picks: &[usize], seconds: usize) -> Vec<usize> {
 
 /// Sends each slide to an ffmpeg with `args`, once for every second in which it is shown.
 fn write_slides(
-    video: &Path, info: &SourceInfo, size: Size, picks: &[usize], seconds: usize, args: Vec<String>,
+    video: &Path,
+    info: &SourceInfo,
+    size: Size,
+    picks: &[usize],
+    seconds: usize,
+    matrix: Option<&str>,
+    args: Vec<String>,
 ) -> Result<()> {
-    let filter = format!("{SECONDS},{}", media::to_working_format(info, size));
+    let filter = format!("{SECONDS},{}", media::to_working_format(info, size, matrix));
     let read = ["-i", &video.to_string_lossy(), "-map", "0:V:0", "-vf", &filter, "-f", "rawvideo", "-"].map(String::from);
     let mut reader = Ffmpeg::spawn(read, Pipes { write: false, read: true })?;
     let encoder = Encoder::spawn(args);
@@ -118,7 +124,7 @@ fn write_slides(
 
 /// Makes the files for listening in `out`, where the finished `videos` already are. `pictures` is the best
 /// available version of the video. Returns nothing for a lesson without sound.
-pub fn make(pictures: &Path, out: &Path, videos: &[VideoFile]) -> Result<Option<Listen>> {
+pub fn make(pictures: &Path, out: &Path, videos: &[VideoFile], matrix: Option<&str>) -> Result<Option<Listen>> {
     if !media::probe(&out.join(&videos[0].name))?.has_audio {
         return Ok(None);
     }
@@ -159,7 +165,7 @@ pub fn make(pictures: &Path, out: &Path, videos: &[VideoFile]) -> Result<Option<
         let codec = if video.mime.contains("opus") { "opus" } else { "mp4a.40.2" };
         sound.push(VideoFile { name: name.to_owned(), mime: format!("audio/mp4; codecs=\"{codec}\""), bytes: 0 });
     }
-    write_slides(pictures, &info, size, &picks, seconds.len(), args)?;
+    write_slides(pictures, &info, size, &picks, seconds.len(), matrix, args)?;
     for file in slides.iter_mut().chain(&mut sound) {
         file.bytes = fs::metadata(part.join(&file.name))?.len();
     }

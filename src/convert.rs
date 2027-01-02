@@ -227,7 +227,7 @@ fn normalise(
 ) -> Result<()> {
     let graph = format!(
         "[0:V:0]fps={fps}:start_time=0,{},split[file][raw]",
-        media::to_working_format(info, size)
+        media::to_working_format(info, size, None)
     );
     let mut args = strings(&["-i", &text(source), "-filter_complex", &graph, "-map", "[file]"]);
     args.extend(strings(&["-c:v", "libx264", "-qp", "0", "-preset", "ultrafast", &text(out)]));

@@ -327,6 +327,7 @@ All 12 test lessons (55 minutes), both files made by the converter. KB per minut
   lost 4 dB of brightness PSNR (50.5 -> 46.3) and `adaptive_teaching` 2 dB; neither shows in enlarged pictures. `--fixed-crf` turns it off.
 - Colour, checked on every picture: `lesson.mp4` is better in all 12 lessons. `small.mp4` is better in 6 and up to 0.9 dB worse in the
   others, apart from the two slide lessons above.
+- Oak videos are decoded as BT.601, regardless of their colour labels.
 - Pictures and sound are still in step: every file fits the original best at an offset of 0 pictures (checked on three lessons).
 
 ### Tried and not used

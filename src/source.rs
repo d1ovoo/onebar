@@ -47,6 +47,10 @@ pub struct Entry {
 
 pub trait Source: Sync {
     fn name(&self) -> &str;
+    /// The colour standard of this source's videos, when their own labels cannot be trusted.
+    fn colour_matrix(&self) -> Option<&'static str> {
+        None
+    }
     fn list(&self) -> Result<Vec<Entry>>;
     fn lesson(&self, entry: &Entry) -> Result<Lesson>;
     /// Which of these finished lessons, all missing in `list`, may no longer be shared: id and reason.
