@@ -2,8 +2,14 @@
 name = "onebar"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.89"
 description = "Turns lesson videos into much smaller versions for slow internet and old phones"
 license = "MIT"
+repository = "https://github.com/d1ovoo/onebar"
+homepage = "https://d1ovoo.github.io/onebar/"
+readme = "README.md"
+keywords = ["education", "video", "av1", "offline", "ffmpeg"]
+categories = ["command-line-utilities", "multimedia::video"]
 publish = false
 
 [dependencies]

@@ -1,6 +1,7 @@
 # onebar
 
 [![CI](https://github.com/d1ovoo/onebar/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/d1ovoo/onebar/actions/workflows/ci.yml)
+[![Website](https://github.com/d1ovoo/onebar/actions/workflows/pages.yml/badge.svg?branch=main)](https://d1ovoo.github.io/onebar/)
 [![Code licence: MIT](https://img.shields.io/badge/code%20licence-MIT-14286e)](LICENSE)
 
 **School lessons that work on one bar of signal.**
@@ -29,9 +30,20 @@ onebar is an independent project. It is not run or endorsed by Oak National Acad
 - [Rust](https://rustup.rs) 1.89 or newer
 - [FFmpeg](https://ffmpeg.org) with `ffmpeg` and `ffprobe` on PATH, including libx264, libsvtav1, libopus and
   libwebp (Windows: `winget install Gyan.FFmpeg`, Ubuntu: `sudo apt install ffmpeg`, macOS:
-  `brew install ffmpeg`)
+  `brew install ffmpeg-full` and put `$(brew --prefix ffmpeg-full)/bin` first on PATH)
 
 Build with `cargo build --release`. The program is then `target/release/onebar`.
+
+### Commands at a glance
+
+| Command | What it does |
+|---|---|
+| `onebar oak <ks> <subject>` | Fetch and convert open-licensed lessons and quizzes from Oak National Academy |
+| `onebar folder <path>` | Convert a local folder of lesson videos (`source.<ext>` + `source.json`) |
+| `onebar listen` | Add voice-only and slides+voice tracks to lessons converted earlier |
+| `onebar site` | Build the static, offline-capable student website in `site/` |
+| `onebar pack` | Export chosen lessons as a self-contained folder + ZIP for SD cards, USB sticks, or Kiwix |
+| `onebar compare <video>` | Benchmark format A/B/C compression and quality on one video |
 
 ## Lessons from Oak National Academy
 

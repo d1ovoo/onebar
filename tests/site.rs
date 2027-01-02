@@ -124,6 +124,12 @@ fn lessons_are_in_teaching_order_with_size_and_credit() {
     // The small file comes first, because browsers take the first one they can play.
     let player = &lesson[lesson.find("<video").unwrap()..];
     assert!(player.find("small.mp4").unwrap() < player.find("lesson.mp4").unwrap());
+    // Lessons in the same unit link to their neighbours in teaching order, with sizes; other units do not.
+    assert!(lesson.contains("href=\"test-b.html\"><span>Previous: Second &amp; ") && !lesson.contains("Next:"));
+    let second = fs::read_to_string(out.join("l/test-b.html")).unwrap();
+    assert!(second.contains("href=\"test-a.html\"><span>Next: Third</span>") && !second.contains("Previous:"));
+    let alone = fs::read_to_string(out.join("l/test-c.html")).unwrap();
+    assert!(!alone.contains("aria-label=\"Unit lessons\""));
 }
 
 #[test]

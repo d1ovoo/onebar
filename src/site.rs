@@ -112,7 +112,7 @@ fn count(n: usize) -> String {
 }
 
 /// Orders years as numbers, and texts such as "All years" after them.
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 struct Year(u32, String);
 
 impl Year {
@@ -390,9 +390,46 @@ fn way(name: &str, text: &str, at: &Media, files: &[VideoFile]) -> String {
     )
 }
 
+/// Previous and next lessons in the same subject, year and unit, in teaching order.
+fn neighbours<'a>(records: &[&'a Record]) -> HashMap<String, (Option<&'a Record>, Option<&'a Record>)> {
+    let mut groups: HashMap<(&str, Year, &str), Vec<&'a Record>> = HashMap::new();
+    for &r in records {
+        let year = Year::new(r.lesson.years.first().map_or("", String::as_str));
+        groups.entry((&r.lesson.subject, year, &r.lesson.unit)).or_default().push(r);
+    }
+    let mut around = HashMap::new();
+    for lessons in groups.values() {
+        for (i, r) in lessons.iter().enumerate() {
+            let prev = i.checked_sub(1).map(|j| lessons[j]);
+            let next = lessons.get(i + 1).copied();
+            around.insert(address(r), (prev, next));
+        }
+    }
+    around
+}
+
+fn pager(around: (Option<&Record>, Option<&Record>)) -> String {
+    if around.0.is_none() && around.1.is_none() {
+        return String::new();
+    }
+    let mut b = "<nav aria-label=\"Unit lessons\"><ul class=\"rows\">".to_owned();
+    for (label, target) in [("Previous", around.0), ("Next", around.1)] {
+        if let Some(r) = target {
+            let (small, standard) = ends(&r.files);
+            let _ = write!(
+                b,
+                "<li><a href=\"{}.html\"><span>{label}: {}</span>{}</a></li>",
+                address(r), esc(&r.lesson.title), size_text(small, standard)
+            );
+        }
+    }
+    b + "</ul></nav>"
+}
+
 /// `read` is the page with the text and the captions it comes from, if there are any.
 fn lesson_page(
-    r: &Record, read: Option<(&str, &str)>, quiz: Option<(&Quiz, String)>, at: &Media, pack: bool,
+    r: &Record, read: Option<(&str, &str)>, quiz: Option<(&Quiz, String)>, at: &Media,
+    around: (Option<&Record>, Option<&Record>), pack: bool,
 ) -> String {
     let l = &r.lesson;
     let media = format!("../{}", at.folder);
@@ -479,6 +516,7 @@ fn lesson_page(
         );
     }
     b += "</details>";
+    b += &pager(around);
     b += &credit(l, "The video was made smaller for slow internet.");
     b + "<script src=\"../study.js\"></script>"
 }
@@ -540,6 +578,7 @@ pub(crate) fn write(found: &[(PathBuf, Record)], out: &Path, pack: bool) -> Resu
     }
 
     let media = media(&records, pack);
+    let around = neighbours(&records);
     for (folder, r) in found {
         let at = &media[&address(r)];
         let to = out.join(&at.folder);
@@ -583,7 +622,11 @@ pub(crate) fn write(found: &[(PathBuf, Record)], out: &Path, pack: bool) -> Resu
         }
         let html = page(
             "../", &l.title, Some(cover(&l.subject)), Some((&back, &l.subject)),
-            &lesson_page(r, read.as_deref().zip(captions.as_deref()), quiz.as_ref().map(|q| (q, quiz_version)), at, pack), pack,
+            &lesson_page(
+                r, read.as_deref().zip(captions.as_deref()), quiz.as_ref().map(|q| (q, quiz_version)),
+                at, around.get(&address(r)).copied().unwrap_or((None, None)), pack,
+            ),
+            pack,
         );
         fs::write(out.join("l").join(file), html)?;
     }
