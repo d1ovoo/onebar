@@ -82,3 +82,29 @@ opus("music32_f20", 32, 20, app="audio"); opus("music40_f20", 40, 20, app="audio
 for k in (40, 48, 56, 64):
     VOICES[f"musicaac{k}"] = {"args": ["-c:a", "aac", "-ar", "44100", "-b:a", f"{k}k"]}
 VOICES["musicaac48_32k"] = {"args": ["-c:a", "aac", "-ar", "32000", "-b:a", "48k"]}
+
+# ---- Oak lessons: a fifth of the time nobody speaks ---------------------------------------------
+opus("opus12_dtx60", 12, 60, extra=("-dtx", 1)); opus("opus11_dtx60", 11, 60, extra=("-dtx", 1))
+opus("opus10_dtx60", 10, 60, extra=("-dtx", 1))
+
+
+def opus_demo(ref, out, cfg):
+    """libopus built with --enable-osce (OPUS_DEMO names its opus_demo). The packets are normal Opus; the
+    enhancement is in the decoder, so today's browsers do not have it."""
+    import json, os, struct, subprocess
+    demo, pcm, bits, dec = os.environ["OPUS_DEMO"], out.with_suffix(".pcm"), out.with_suffix(".bit"), out.with_suffix(".dec")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(ref), "-ac", "1", "-ar", "48000", "-f", "s16le", str(pcm)], check=True)
+    subprocess.run([demo, "-e", "voip", "48000", "1", str(cfg["kbps"] * 1000), "-framesize", "60", *cfg.get("enc", []), str(pcm), str(bits)], check=True, capture_output=True)
+    subprocess.run([demo, "-d", "48000", "1", *cfg["dec"], str(bits), str(dec)], check=True, capture_output=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", "48000", "-ac", "1", "-i", str(dec), str(out)], check=True)
+    data, at, sizes = bits.read_bytes(), 0, []
+    while at < len(data):
+        n = struct.unpack(">I", data[at:at + 4])[0]; sizes.append(n); at += 8 + n
+    out.with_suffix(".sizes").write_text(json.dumps(sizes))
+    for f in (pcm, bits, dec):
+        f.unlink()
+
+
+for k in (6, 7, 8, 9, 10, 12):
+    for kind, dec in {"plain": ["-dec_complexity", "0"], "nolace": ["-dec_complexity", "7"], "nolace_bwe": ["-dec_complexity", "7", "-enable_osce_bwe"]}.items():
+        VOICES[f"o16_{k}_{kind}"] = {"tool": "opus_demo", "kbps": k, "dec": dec, "enc": ["-bandwidth", "WB"] if kind != "plain" else [], "ext": "wav"}

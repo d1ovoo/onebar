@@ -68,5 +68,75 @@
   "start": 30,
   "seconds": 90,
   "set": "hold"
+ },
+ {
+  "name": "oak_diffusion",
+  "source": "samples/oak/diffusion-through-a-selectively-permeable-membrane-practical/source.mp4",
+  "start": 300,
+  "seconds": 90,
+  "set": "oak_tune"
+ },
+ {
+  "name": "oak_addition",
+  "source": "samples/oak/use-column-addition-to-solve-problems/source.mp4",
+  "start": 500,
+  "seconds": 90,
+  "set": "oak_tune"
+ },
+ {
+  "name": "oak_muffins",
+  "source": "samples/oak/making-breakfast-muffins/source.mp4",
+  "start": 500,
+  "seconds": 90,
+  "set": "oak_tune"
+ },
+ {
+  "name": "oak_strings",
+  "source": "samples/oak/string-manipulation/source.mp4",
+  "start": 400,
+  "seconds": 90,
+  "set": "oak_tune"
+ },
+ {
+  "name": "oak_weimar",
+  "source": "samples/oak/the-weimar-republic/source.mp4",
+  "start": 900,
+  "seconds": 90,
+  "set": "oak_tune"
+ },
+ {
+  "name": "oak_distillation",
+  "source": "samples/oak/distillation-practical/source.mp4",
+  "start": 800,
+  "seconds": 90,
+  "set": "oak_hold"
+ },
+ {
+  "name": "oak_quadratics",
+  "source": "samples/oak/factorising-quadratics-of-the-form-ax-2-plus-bx-plus-c/source.mp4",
+  "start": 800,
+  "seconds": 90,
+  "set": "oak_hold"
+ },
+ {
+  "name": "oak_rockcakes",
+  "source": "samples/oak/making-rock-cakes/source.mp4",
+  "start": 450,
+  "seconds": 90,
+  "set": "oak_hold"
+ },
+ {
+  "name": "oak_foam",
+  "source": "samples/oak/foam-modelling-techniques/source.mp4",
+  "start": 400,
+  "seconds": 90,
+  "set": "oak_hold"
+ },
+ {
+  "name": "oak_voltage",
+  "source": "samples/oak/investigating-voltage-plan/source.mp4",
+  "start": 600,
+  "seconds": 90,
+  "set": "oak_hold"
  }
 ]

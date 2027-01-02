@@ -19,10 +19,10 @@ METRICS = ["neg", "neg5", "xpsnr", "xpsnr5", "ssimu2"]
 
 def clips(which):
     all_clips = json.loads(Path(__file__).with_name("clips.json").read_text("utf-8"))
-    if which in ("tune", "hold", "full"):
+    if which in ("tune", "hold", "full", "oak_tune", "oak_hold"):
         return [c for c in all_clips if c["set"] == which]
     if which == "all":
-        return [c for c in all_clips if c["set"] != "full"]
+        return [c for c in all_clips if c["set"] in ("tune", "hold")]
     return [c for c in all_clips if c["name"] in which.split(",")]
 
 
@@ -144,6 +144,22 @@ def planned(args, src, fps):
     return [",".join(["0"] + [f"{k / fps:.3f}" for k in plan(scores, round(float(a[5:]) * fps))]) if a.startswith("PLAN:") else a for a in args]
 
 
+def standalone(app, src, fps, vf, args, out):
+    """Encodes with a SvtAv1EncApp that is not part of ffmpeg, for forks. `app` names an environment variable with its path."""
+    raw, ivf = out.with_suffix(".y4m"), out.with_suffix(".ivf")
+    ff(["-i", str(src), "-vf", (vf + "," if vf else "") + f"settb=1/{fps},setpts=N", "-pix_fmt", "yuv420p", "-r", str(fps), str(raw)])
+    start = time.time()
+    p = subprocess.run(["/usr/bin/time", "-f", "TIMES %U %S", os.environ[app], "-i", str(raw), "-b", str(ivf), *args], capture_output=True, text=True)
+    wall = time.time() - start
+    raw.unlink()
+    if p.returncode:
+        raise RuntimeError(f"{app} failed: {p.stderr[-800:]}")
+    cpu = sum(float(x) for x in p.stderr.split("TIMES ")[-1].split()[:2])
+    ff(["-i", str(ivf), "-c", "copy", str(out)])
+    ivf.unlink()
+    return wall, cpu
+
+
 def job(clip, name, cfg, q):
     fps, ref_fps = rates(clip, cfg)
     args = arguments(cfg, q, fps)
@@ -155,7 +171,10 @@ def job(clip, name, cfg, q):
     src, ref = reference(clip, fps), reference(clip, ref_fps)
     out = WORK / "enc" / f"{key}.{cfg.get('ext', 'mp4')}"
     out.parent.mkdir(parents=True, exist_ok=True)
-    wall, cpu = ff(["-i", str(src), *(["-vf", vf] if vf else []), *planned(args, src, fps), "-an", str(out)])
+    if cfg.get("app"):
+        wall, cpu = standalone(cfg["app"], src, fps, vf, args, out)
+    else:
+        wall, cpu = ff(["-i", str(src), *(["-vf", vf] if vf else []), *planned(args, src, fps), "-an", str(out)])
     m = measure(out, ref, ref_fps, key, held=fps != ref_fps or cfg.get("vfr", False))
     row = {"key": key, "config": name, "clip": clip["name"], "set": clip["set"], "q": q,
            "kbmin": sizes(out) / clip["seconds"] * 60 / 1000, "file_kbmin": out.stat().st_size / clip["seconds"] * 60 / 1000,

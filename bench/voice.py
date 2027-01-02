@@ -55,6 +55,8 @@ def signal_job(a):
         ff("-i", ref, *(["-af", cfg["af"]] if cfg.get("af") else []), *cfg["args"], enc)
     pk = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "packet=size", "-of", "csv=p=0", str(enc)], capture_output=True, text=True).stdout.split()
     pk = [int(x.strip(",")) for x in pk if x.strip(",")]
+    if enc.with_suffix(".sizes").exists():
+        pk = json.loads(enc.with_suffix(".sizes").read_text())
     if "nominal_kbps" in cfg:
         pk = [cfg["nominal_kbps"] * 125 * clip["seconds"] / (cfg["packets_min"] * clip["seconds"] / 60)] * round(cfg["packets_min"] * clip["seconds"] / 60)
     dec = WORK / "dec" / f"{key}.wav"; dec.parent.mkdir(parents=True, exist_ok=True)
@@ -141,6 +143,11 @@ def chosen(which):
     return [c for c in CLIPS if which == "all" or c["set"] == which]
 
 
+def installed(which):
+    """The clips to measure: with "all", optional clips whose video is not downloaded are left out."""
+    return [c for c in chosen(which) if which != "all" or (ROOT / c["source"]).exists()]
+
+
 def rank(names, which):
     from voice_configs import VOICES
     have = load(); table = []
@@ -167,9 +174,9 @@ if __name__ == "__main__":
     from voice_configs import VOICES
     if a.command == "run":
         have = load(); start = time.time()
-        for c in chosen(a.set):
+        for c in installed(a.set):
             reference(c)
-        todo = [(c, VOICES[n], key_of(c, VOICES[n]), n) for n in a.names for c in chosen(a.set)]
+        todo = [(c, VOICES[n], key_of(c, VOICES[n]), n) for n in a.names for c in installed(a.set)]
         todo = [t for t in todo if t[2] not in have]
         with ProcessPoolExecutor(a.jobs) as pool:
             done = {t[2]: pool.submit(signal_job, t[:3]) for t in todo}
