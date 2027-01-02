@@ -379,12 +379,18 @@ fn a_cached_run_notices_lessons_that_oak_restricts_or_withdraws() {
             duration_s: 1.0,
             captions: false,
             listen: None,
+            withdrawn: None,
             work_s: 1.0,
         };
         let to = dir.join("oak").join(id);
         std::fs::create_dir_all(&to).unwrap();
         std::fs::write(to.join("small.mp4"), "x").unwrap();
         std::fs::write(to.join("lesson.json"), serde_json::to_vec(&record).unwrap()).unwrap();
+    }
+    let staged = dir.join("oak/good.part");
+    std::fs::create_dir_all(&staged).unwrap();
+    for name in ["lesson.json", "small.mp4"] {
+        std::fs::copy(dir.join("oak/good").join(name), staged.join(name)).unwrap();
     }
     let batch = onebar::library::Batch {
         jobs: 1,
@@ -393,6 +399,17 @@ fn a_cached_run_notices_lessons_that_oak_restricts_or_withdraws() {
         dry_run: false,
         settings: Default::default(),
     };
+    let out = dir.join("out");
+    let site = out.join("site");
+    let packs = out.join("packs");
+    let build_pack = |choice: &onebar::pack::Choice| onebar::pack::build(&dir, &packs, Some("maths"), choice, true);
+    assert_eq!(onebar::site::build(&dir, &site).unwrap(), 3);
+    assert_eq!(build_pack(&Default::default()).unwrap().lessons, 3);
+    assert!(site.join("l/oak-good.html").is_file());
+    let dry = onebar::library::Batch { dry_run: true, ..batch.clone() };
+    assert_eq!(onebar::library::run(&oak(&api, &cache), &dir, &dry).unwrap().refused, 2);
+    assert_eq!(onebar::library::records(&dir).unwrap().len(), 3);
+
     let done = onebar::library::run(&oak(&api, &cache), &dir, &batch).unwrap();
     assert_eq!(done.refused, 2);
     let refused = std::fs::read_to_string(dir.join("oak/refused.jsonl")).unwrap();
@@ -403,13 +420,56 @@ fn a_cached_run_notices_lessons_that_oak_restricts_or_withdraws() {
         .map(|l| l["id"].as_str().unwrap().to_owned())
         .collect();
     assert_eq!(ids, ["gone", "good"]);
-    // Only the owner deletes them.
-    assert_eq!(onebar::library::records(&dir).unwrap().len(), 3);
+    let records = onebar::library::records(&dir).unwrap();
+    assert_eq!(records.iter().map(|(_, r)| r.lesson.id.as_str()).collect::<Vec<_>>(), ["fine"]);
+    assert_eq!(onebar::site::build(&dir, &site).unwrap(), 1);
+    let pack = build_pack(&Default::default()).unwrap();
+    assert_eq!(pack.lessons, 1);
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(pack.zip.unwrap().0).unwrap()).unwrap();
+    assert!(zip.by_name("maths/l/oak-fine.html").is_ok());
+    for id in ["gone", "good"] {
+        let html = format!("l/oak-{id}.html");
+        assert!(!site.join(&html).exists() && !pack.folder.join(&html).exists());
+        assert!(zip.by_name(&format!("maths/{html}")).is_err());
+        let local = dir.join("oak").join(id);
+        assert_eq!(std::fs::read(local.join("small.mp4")).unwrap(), b"x");
+        let record: onebar::library::Record =
+            serde_json::from_slice(&std::fs::read(local.join("lesson.json")).unwrap()).unwrap();
+        assert!(record.withdrawn.is_some());
+    }
+    let withdrawn_only = onebar::pack::Choice { only: vec!["gone".into()], ..Default::default() };
+    assert!(build_pack(&withdrawn_only).unwrap_err().to_string().contains("no finished lesson"));
 
     // The list stays when Oak cannot be asked.
     let (broken, _) = server(|_, _| (401, String::new(), Vec::new()));
     assert!(onebar::library::run(&oak(&broken, &cache), &dir, &batch).is_err());
     assert_eq!(std::fs::read_to_string(dir.join("oak/refused.jsonl")).unwrap(), refused);
+    assert_eq!(onebar::library::records(&dir).unwrap().len(), 1);
+
+    let (restored, _) = server(|p, _| match p {
+        LICENCES => ok(r#"{"good":"ogl-compatible","bare":"ogl-compatible","fine":"ogl-compatible"}"#),
+        _ => small_oak(p),
+    });
+    onebar::library::run(&oak(&restored, &cache), &dir, &dry).unwrap();
+    assert_eq!(onebar::library::records(&dir).unwrap().len(), 1);
+    let done = onebar::library::run(&oak(&restored, &cache), &dir, &batch).unwrap();
+    assert_eq!(done.refused, 1);
+    assert_eq!(done.converted, 0);
+    let records = onebar::library::records(&dir).unwrap();
+    assert_eq!(records.iter().map(|(_, r)| r.lesson.id.as_str()).collect::<Vec<_>>(), ["fine", "good"]);
+
+    let (other_restored, _) = server(|p, _| match p {
+        LICENCES => ok(r#"{"good":"ogl-compatible","bare":"ogl-compatible","fine":"ogl-compatible","gone":"ogl-compatible"}"#),
+        _ => small_oak(p),
+    });
+    let other = oak(&other_restored, &cache);
+    assert!(other.list().unwrap().iter().all(|entry| entry.id != "gone"));
+    onebar::library::run(&other, &dir, &dry).unwrap();
+    assert_eq!(onebar::library::records(&dir).unwrap().len(), 2);
+    let done = onebar::library::run(&other, &dir, &batch).unwrap();
+    assert_eq!((done.refused, done.converted), (0, 0));
+    let records = onebar::library::records(&dir).unwrap();
+    assert_eq!(records.iter().map(|(_, r)| r.lesson.id.as_str()).collect::<Vec<_>>(), ["fine", "gone", "good"]);
 }
 
 #[test]

@@ -20,6 +20,7 @@ use zip::{CompressionMethod, ZipWriter};
 pub enum Video {
     /// H.264, plays on every phone
     #[default]
+    #[value(alias = "h264")]
     Standard,
     /// AV1, much smaller, only for newer phones
     Small,

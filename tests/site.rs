@@ -41,7 +41,7 @@ fn add(library: &Path, id: &str, title: &str, subject: &str, year: &str, unit: &
         guidance: vec![],
     };
     let record = Record {
-        lesson, position, files, original_bytes: 9, duration_s: 600.0, captions: true, listen, work_s: 1.0,
+        lesson, position, files, original_bytes: 9, duration_s: 600.0, captions: true, listen, withdrawn: None, work_s: 1.0,
     };
     fs::write(dir.join(RECORD), serde_json::to_vec(&record).unwrap()).unwrap();
 }

@@ -48,7 +48,7 @@ fn add(library: &Path, id: &str, title: &str, year: &str, unit: &str, position: 
         guidance: vec![],
     };
     let record = Record {
-        lesson, position, files, original_bytes: 9, duration_s: 600.0, captions: true, listen, work_s: 1.0,
+        lesson, position, files, original_bytes: 9, duration_s: 600.0, captions: true, listen, withdrawn: None, work_s: 1.0,
     };
     fs::write(dir.join(RECORD), serde_json::to_vec(&record).unwrap()).unwrap();
 }
@@ -168,6 +168,7 @@ fn one_kind_of_video_is_enough() {
 fn voices_and_slides_come_only_when_asked_for() {
     for (kind, expected) in [
         ("standard", &[("01-circles", 3000), ("01-circles-voice", 600)][..]),
+        ("h264", &[("01-circles", 3000), ("01-circles-voice", 600)]),
         ("small", &[("01-circles", 1000), ("01-circles-slides-newer-phones", 500), ("01-circles-voice", 400)]),
     ] {
         let p = make(&format!("pack-listen-{kind}"), &["--unit", "circles", "--listen", "--video", kind]);
