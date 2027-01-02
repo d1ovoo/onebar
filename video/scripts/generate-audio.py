@@ -9,8 +9,8 @@ from tempfile import TemporaryDirectory
 
 RATE = 48000
 DURATION = 35
-BEATS = (0, 4, 9, 15, 21, 26, 30)
-COMMANDS = ((4.62, "onebar oak ks3 maths"), (5.77, "onebar site"))
+BEATS = (0, 4.5, 13, 20, 29.5)
+TAPS = (7, 9.5, 12, 16.2, 17.2, 21.5, 24.5, 25.5, 27.9)
 PUBLIC = Path(__file__).resolve().parents[1] / "public"
 
 
@@ -22,11 +22,11 @@ def synthesize(path):
         for n in range(min(round(length * RATE), RATE * DURATION - round(at * RATE))):
             t = n / RATE
             phase = math.tau * pitch * t
-            attack = min(t / (0.012 if kind == "key" else 0.06), 1)
-            tail = min(1, (length - t) / 0.12) if kind != "key" else 1
+            attack = min(t / (0.005 if kind == "tap" else 0.09), 1)
+            tail = min(1, (length - t) / 0.12)
             signal = math.sin(phase) + 0.18 * math.sin(phase * 2.003)
-            if kind == "key":
-                signal += 0.34 * math.sin(phase * 2.67) + 0.12 * math.sin(phase * 4.61)
+            if kind == "tap":
+                signal += 0.24 * math.sin(phase * 2.67) + 0.08 * math.sin(phase * 4.61)
             value = level * attack * tail * math.exp(-t * decay) * signal
             for channel, gain in zip(samples, gains):
                 channel[round(at * RATE) + n] += value * gain
@@ -37,14 +37,13 @@ def synthesize(path):
         for i, freq in enumerate(chord):
             note(bar * 3.2 + 0.2 + i * 0.23, 3.2, freq, 0.038 - i * 0.006, 1.05, i * 0.38 - 0.32, "string")
         for delta in (0, 1.6):
-            note(bar * 3.2 + delta, 0.9, chord[0] / 2, 0.056, 4.5, 0, "pulse")
+            at = bar * 3.2 + delta
+            if not 19.8 <= at <= 21.8:
+                note(at, 0.9, chord[0] / 2, 0.062, 4.0, 0, "pulse")
     for i, at in enumerate(BEATS):
-        note(at, 0.18, 358 + (i % 3) * 47, 0.07, 25, 0, "key")
-        note(at + 0.015, 0.12, 745, 0.022, 52, 0.27, "key")
-    for at, command in COMMANDS:
-        for i, letter in enumerate(command):
-            if letter != " ":
-                note(at + i / 20, 0.076, 480 + (ord(letter) % 9) * 39, 0.036, 67, (i % 3 - 1) * 0.28, "key")
+        note(at, 1.15, 73.42 if at == 20 else 110 * (1 + (i % 3) / 6), 0.072, 2.9, 0, "pulse")
+    for i, at in enumerate(TAPS):
+        note(at, 0.14, 215 + (i % 3) * 32, 0.041, 28, (i % 3 - 1) * 0.16, "tap")
 
     pcm = array("h")
     for i, (left, right) in enumerate(zip(*samples)):

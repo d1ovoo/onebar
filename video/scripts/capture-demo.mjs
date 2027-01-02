@@ -83,53 +83,69 @@ try {
   await waitFor(get(subject));
   await click(subject);
   await waitFor(`${get(lesson)}?.innerText.includes('MB') && navigator.serviceWorker.controller`);
-  await shot(36);
+  await shot(75);
   console.log('Recorded lesson list with its download size.');
 
   const save = '#save';
   const watch = '[data-way="watch"]';
-  const voice = '[data-way="voice"]';
+  const slides = '[data-way="slides"]';
   await click(lesson);
   await waitFor(`${get(save)} && !${get(save)}.hidden`);
-  await shot(29);
-  await click(voice);
-  await waitFor(`${get(voice)}.classList.contains('on')`);
-  await shot(26);
+  await shot(75);
+  await waitFor(`!${get(slides)}.hidden`);
+  await click(slides);
+  await waitFor(`${get(slides)}.classList.contains('on')`);
+  await shot(75);
   await click(watch);
   await waitFor(`${get(watch)}.classList.contains('on')`);
-  await scroll(save);
-  await shot(12);
+  await shot(30);
+  const saveY = await evaluate(`Math.max(0, ${get(save)}.getBoundingClientRect().top + scrollY - innerHeight * .48)`);
+  for (let i = 1; i <= 24; i++) {
+    const t = i / 24;
+    await evaluate(`scrollTo(0, ${saveY * t * t * (3 - 2 * t)})`);
+    await shot();
+  }
+  await shot(72);
   await click(save);
+  await waitFor(`${get(save)}.disabled || ${get('#state')}.textContent.includes('Saved. It works without internet.')`);
+  await shot(30);
   await waitFor(`${get('#state')}?.textContent.includes('Saved. It works without internet.')`);
-  await scroll('#remove');
-  await shot(18);
-  console.log('Recorded switching to Voice only and saving Watch with its quiz.');
+  await shot(84);
+  console.log('Recorded switching to Slides and voice and holding the real save confirmation.');
 
   await send('Network.emulateNetworkConditions', {offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0});
   await send('Page.reload');
   await waitFor(`!navigator.onLine && ${get('#state')}?.textContent.includes('Saved. It works without internet.')`);
+  await scroll('#video');
+  await shot(15);
   await evaluate(`void ${get('#video')}.play()`);
   await waitFor(`${get('#video')}.currentTime > 0 && !${get('#video')}.paused`);
-  await scroll('#video');
   const start = performance.now();
-  for (let i = 0; i < 33; i++) {
+  for (let i = 0; i < 90; i++) {
     await sleep(Math.max(0, start + i * (1000 / 30) - performance.now()));
     await shot();
   }
   await evaluate(`${get('#video')}.pause()`);
   await click('#quiz button');
   await waitFor(`${get('#quiz')}?.querySelectorAll('button').length > 1`);
+  await scroll('#quiz', 'start');
+  await shot(30);
   await evaluate(`[...${get('#quiz')}.querySelectorAll('button')].find((button) => button.textContent.startsWith('After the lesson')).click()`);
   await waitFor(`!navigator.onLine && ${get('#quiz h2')}?.textContent.startsWith('After the lesson: 1 of')`);
   await scroll('#quiz', 'start');
-  await shot(26);
-  console.log('Verified playback and quiz after reload with Chrome offline.');
+  await shot(60);
+  await evaluate(`${get('#quiz input')}.focus()`);
+  await send('Input.insertText', {text: '5'});
+  await shot(12);
+  await click('#quiz button');
+  await waitFor(`!navigator.onLine && ${get('#quiz [role="status"]')}?.textContent.includes('Right.')`);
+  await shot(48);
+  console.log('Verified playback and a correct quiz answer after reload with Chrome offline.');
 
   await mkdir(dirname(output), {recursive: true});
   execFileSync(process.env.FFMPEG ?? 'ffmpeg', [
     '-hide_banner', '-loglevel', 'error', '-y', '-framerate', '30', '-i', join(directory, 'frame-%03d.png'),
-    '-vf', 'scale=468:1012:flags=lanczos', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '23',
-    '-maxrate', '480k', '-bufsize', '240k', '-movflags', '+faststart', output,
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', '-movflags', '+faststart', output,
   ], {stdio: 'inherit'});
   console.log(`Encoded ${frames} frames to ${output}.`);
 } finally {
