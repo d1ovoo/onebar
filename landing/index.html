@@ -91,9 +91,75 @@
     </dl>
   </section>
 
+  <section class="shell section" id="connectivity">
+    <div class="section-intro">
+      <p class="eyebrow">01 / The connectivity gap</p>
+      <h2>A signal isn’t the same as access.</h2>
+      <p>Some students have no internet at home. Others can get online, but not reliably enough to finish a video lesson. Making lessons smaller helps when data is slow, costly or only available some of the time.</p>
+    </div>
+    <ul class="impact-grid">
+      <li>
+        <strong>1.3 billion</strong>
+        <p>Children aged 3–17 were estimated to have no internet at home in 2020. That was about two thirds of the world’s school-age children.</p>
+        <a href="https://www.unicef.org/press-releases/two-thirds-worlds-school-age-children-have-no-internet-access-home-new-unicef-itu">UNICEF &amp; ITU · 2020 <span aria-hidden="true">↗</span></a>
+      </li>
+      <li>
+        <strong>2 billion</strong>
+        <p>People worldwide remained offline in 2026.</p>
+        <a href="https://www.itu.int/itu-d/reports/statistics/2026/10/13/ff26-internet-use/">ITU Facts and Figures · 2026 <span aria-hidden="true">↗</span></a>
+      </li>
+      <li>
+        <strong>3.1 billion</strong>
+        <p>People lived within mobile broadband coverage but didn’t use mobile internet at the end of 2025. About 30% of this group owned a device.</p>
+        <a href="https://www.gsma.com/somic/wp-content/uploads/2026/09/The-State-of-Mobile-Internet-Connectivity-2026.pdf">GSMA Mobile Internet Connectivity · 2026 <span aria-hidden="true">↗</span></a>
+      </li>
+      <li>
+        <strong>13%</strong>
+        <p>Of mobile internet subscribers worldwide still used a 3G smartphone or feature phone to get online in 2025. In sub-Saharan Africa, it was 50%.</p>
+        <a href="https://www.gsma.com/somic/wp-content/uploads/2026/09/The-State-of-Mobile-Internet-Connectivity-2026.pdf">GSMA Mobile Internet Connectivity · 2026 <span aria-hidden="true">↗</span></a>
+      </li>
+    </ul>
+  </section>
+
+  <section class="connection section" id="slow-connections">
+    <div class="shell">
+      <div class="section-intro">
+        <p class="eyebrow">02 / On a slow connection</p>
+        <h2>A 10-minute lesson shouldn’t take 45 minutes to save.</h2>
+        <p>In onebar’s six-lesson benchmark, 10 minutes of original video averaged about 68 MB. The AV1 version took about 2.6 MB: roughly 96% less mobile data for the same lesson length.</p>
+      </div>
+      <div class="connection-grid">
+        <article class="connection-card">
+          <h3>At 200 kbps</h3>
+          <dl class="transfer-times">
+            <div><dt>Original · ~68 MB</dt><dd>~45 min 20 s</dd></div>
+            <div><dt>onebar AV1 · ~2.6 MB</dt><dd>~1 min 44 s</dd></div>
+          </dl>
+        </article>
+        <article class="connection-card">
+          <h3>At 1 Mbps</h3>
+          <dl class="transfer-times">
+            <div><dt>Original · ~68 MB</dt><dd>~9 min 4 s</dd></div>
+            <div><dt>onebar AV1 · ~2.6 MB</dt><dd>~21 s</dd></div>
+          </dl>
+        </article>
+      </div>
+      <p class="section-note">Estimated full downloads at constant speeds, not time until playback. Signal bars don’t predict throughput. At 200 kbps, 1 MB transfers in 40 seconds before any network overhead. When available, voice-only or text can use even less data. <a href="https://github.com/d1ovoo/onebar/blob/main/PLAN.md#what-students-download">See the measured file sizes <span aria-hidden="true">↗</span></a>.</p>
+
+      <div class="connection-card homepage-comparison">
+        <h3>Less to download just to open the site</h3>
+        <dl class="transfer-times">
+          <div><dt>onebar demo homepage · HTML + JavaScript</dt><dd>~5 KB</dd><dd>About 0.2 seconds at 200 kbps</dd></div>
+          <div><dt>Median mobile homepage · all resources</dt><dd>~2.6 MB</dd><dd>About 1 min 44 s at 200 kbps</dd></div>
+        </dl>
+        <p class="section-note">The onebar figure is the gzipped HTML (with inline CSS) and JavaScript from the <a href="https://github.com/d1ovoo/onebar/releases/tag/demo-4">demo release</a>, excluding media and background offline setup. The web-wide median comes from the <a href="https://almanac.httparchive.org/en/2025/page-weight">2025 HTTP Archive Web Almanac</a>. These are transfer estimates, not measured page load times: connection setup, browser processing and phone speed all matter.</p>
+      </div>
+    </div>
+  </section>
+
   <section class="shell section" id="benchmarks">
     <div class="section-intro">
-      <p class="eyebrow">01 / Benchmarks</p>
+      <p class="eyebrow">03 / Benchmarks</p>
       <h2>Same lessons. Far fewer megabytes.</h2>
       <p>We measured six real lessons totalling 32 minutes. AV1 uses the least data; H.264 is the smaller alternative for devices that can’t play AV1.</p>
     </div>
@@ -130,7 +196,7 @@
   <section class="features section" id="features">
     <div class="shell">
       <div class="section-intro">
-        <p class="eyebrow">02 / Features &amp; mission</p>
+        <p class="eyebrow">04 / Features &amp; mission</p>
         <h2>Built for the phone a student already has.</h2>
         <p>Students should get to choose what to download, when to save it and how to study with the data they have.</p>
       </div>
@@ -176,7 +242,7 @@
   <section class="shell section" id="partners">
     <div class="partner-panel">
       <div>
-        <p class="eyebrow">03 / For education partners</p>
+        <p class="eyebrow">05 / For education partners</p>
         <h2>Help your lessons reach more students.</h2>
         <p>Run a school, learning site or education channel? If your licence allows sharing adapted copies, onebar can help students use your lessons on slow connections and offline.</p>
         <a class="button button-gold" href="https://github.com/d1ovoo/onebar/issues/new?template=partner.yml">Suggest your lessons <span aria-hidden="true">↗</span></a>
@@ -193,7 +259,7 @@
   <section class="shell section contributor-section" id="contributors">
     <div class="contributor-grid">
       <div class="section-intro">
-        <p class="eyebrow">04 / Open source</p>
+        <p class="eyebrow">06 / Open source</p>
         <h2>Build with us.</h2>
         <p>onebar’s code is MIT-licensed and built with Rust, FFmpeg and SVT-AV1. Help test a lesson on an older phone, suggest content, report a bug or improve the code.</p>
         <ul class="resource-links">
