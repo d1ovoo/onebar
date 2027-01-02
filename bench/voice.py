@@ -140,9 +140,12 @@ def key_of(clip, cfg):
 
 
 def chosen(which):
-    if which == "all":
-        return [c for c in CLIPS if (ROOT / c["source"]).exists()]
-    return [c for c in CLIPS if c["set"] == which]
+    return [c for c in CLIPS if which == "all" or c["set"] == which]
+
+
+def installed(which):
+    """The clips to measure: with "all", optional clips whose video is not downloaded are left out."""
+    return [c for c in chosen(which) if which != "all" or (ROOT / c["source"]).exists()]
 
 
 def rank(names, which):
@@ -171,9 +174,9 @@ if __name__ == "__main__":
     from voice_configs import VOICES
     if a.command == "run":
         have = load(); start = time.time()
-        for c in chosen(a.set):
+        for c in installed(a.set):
             reference(c)
-        todo = [(c, VOICES[n], key_of(c, VOICES[n]), n) for n in a.names for c in chosen(a.set)]
+        todo = [(c, VOICES[n], key_of(c, VOICES[n]), n) for n in a.names for c in installed(a.set)]
         todo = [t for t in todo if t[2] not in have]
         with ProcessPoolExecutor(a.jobs) as pool:
             done = {t[2]: pool.submit(signal_job, t[:3]) for t in todo}
