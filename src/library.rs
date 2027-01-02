@@ -41,6 +41,8 @@ pub struct Record {
     /// Missing in lessons without sound and in those converted before it existed; see `add_listening`.
     #[serde(default)]
     pub listen: Option<Listen>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub withdrawn: Option<String>,
     /// Download and conversion together, to predict the time of larger runs.
     pub work_s: f64,
 }
@@ -79,8 +81,19 @@ struct Problem<'a> {
     reason: String,
 }
 
-/// Reads all finished lessons of all sources.
+/// Reads all finished lessons that can still be shared.
 pub fn records(library: &Path) -> Result<Vec<(PathBuf, Record)>> {
+    Ok(all_records(library)?
+        .into_iter()
+        .filter(|(folder, r)| r.withdrawn.is_none() && finished(folder, r))
+        .map(|(folder, mut r)| {
+            r.listen = r.listen.filter(|l| l.files().all(|f| complete(&folder, f)));
+            (folder, r)
+        })
+        .collect())
+}
+
+fn all_records(library: &Path) -> Result<Vec<(PathBuf, Record)>> {
     let mut found = Vec::new();
     if !library.exists() {
         return Ok(found);
@@ -92,7 +105,10 @@ pub fn records(library: &Path) -> Result<Vec<(PathBuf, Record)>> {
         }
         for lesson in fs::read_dir(source)? {
             let folder = lesson?.path();
-            if let Some(record) = finished(&folder) {
+            if folder.extension().is_some_and(|ext| ext == "part") {
+                continue;
+            }
+            if let Some(record) = read_record(&folder) {
                 found.push((folder, record));
             }
         }
@@ -101,15 +117,23 @@ pub fn records(library: &Path) -> Result<Vec<(PathBuf, Record)>> {
     Ok(found)
 }
 
-/// A lesson counts as finished only if its videos are complete. Incomplete files for listening are left out,
-/// and `onebar listen` makes them again.
-fn finished(folder: &Path) -> Option<Record> {
-    let mut record: Record = serde_json::from_slice(&fs::read(folder.join(RECORD)).ok()?).ok()?;
-    let complete = |f: &VideoFile| {
-        fs::metadata(folder.join(&f.name)).is_ok_and(|on_disk| on_disk.len() == f.bytes)
-    };
-    record.listen = record.listen.filter(|l| l.files().all(complete));
-    (!record.files.is_empty() && record.files.iter().all(complete)).then_some(record)
+fn read_record(folder: &Path) -> Option<Record> {
+    serde_json::from_slice(&fs::read(folder.join(RECORD)).ok()?).ok()
+}
+
+fn complete(folder: &Path, file: &VideoFile) -> bool {
+    fs::metadata(folder.join(&file.name)).is_ok_and(|on_disk| on_disk.len() == file.bytes)
+}
+
+/// A lesson counts as finished only if its videos are complete.
+fn finished(folder: &Path, record: &Record) -> bool {
+    !record.files.is_empty() && record.files.iter().all(|f| complete(folder, f))
+}
+
+fn write_record(folder: &Path, record: &Record) -> Result<()> {
+    let part = folder.join("lesson.json.part");
+    fs::write(&part, serde_json::to_vec_pretty(record)?)?;
+    rename(&part, &folder.join(RECORD))
 }
 
 /// Adds the files for listening to lessons that were converted without them. Returns how many got them.
@@ -123,9 +147,7 @@ pub fn add_listening(library: &Path) -> Result<usize> {
         record.listen = listen::make(&folder.join(best), &folder, &record.files, None)?;
         if record.listen.is_some() {
             // Replaced in one step, so that a stopped run never leaves half a record.
-            let new = folder.join("lesson.json.part");
-            fs::write(&new, serde_json::to_vec_pretty(&record)?)?;
-            rename(&new, &folder.join(RECORD))?;
+            write_record(&folder, &record)?;
             added += 1;
         }
     }
@@ -151,12 +173,11 @@ pub fn run(source: &dyn Source, library: &Path, batch: &Batch) -> Result<Summary
     };
     let entries = source.list()?;
     let listed: HashSet<&str> = entries.iter().map(|e| e.id.as_str()).collect();
-    let others: Vec<Record> = records(library)?
+    let mut others: Vec<_> = all_records(library)?
         .into_iter()
         .filter(|(folder, r)| folder.starts_with(&root) && !listed.contains(r.lesson.id.as_str()))
-        .map(|(_, r)| r)
         .collect();
-    let ids: Vec<&str> = others.iter().map(|r| r.lesson.id.as_str()).collect();
+    let ids: Vec<&str> = others.iter().map(|(_, r)| r.lesson.id.as_str()).collect();
     let withdrawn = if ids.is_empty() { Vec::new() } else { source.withdrawn(&ids)? };
 
     // These describe the latest run only. They stay if the source could not be asked.
@@ -171,10 +192,10 @@ pub fn run(source: &dyn Source, library: &Path, batch: &Batch) -> Result<Summary
     let mut warn = |id: &str, reason: &str| -> String {
         outdated += 1;
         println!("WARNING: {id} is already converted, but may no longer be shared: {reason}");
-        format!("already converted, remove {}: {reason}", root.join(id).display())
+        format!("already converted, no longer shareable: {reason}")
     };
     for (id, reason) in withdrawn {
-        let Some(r) = others.iter().find(|r| r.lesson.id == id) else { continue };
+        let Some((folder, r)) = others.iter_mut().find(|(_, r)| r.lesson.id == id) else { continue };
         summary.refused += 1;
         let entry = Entry {
             id: id.clone(),
@@ -183,23 +204,29 @@ pub fn run(source: &dyn Source, library: &Path, batch: &Batch) -> Result<Summary
             unit_id: String::new(),
             blocked: None,
         };
+        if !batch.dry_run && r.withdrawn.as_ref() != Some(&reason) {
+            r.withdrawn = Some(reason.clone());
+            write_record(folder, r)?;
+        }
         log("refused.jsonl", &entry, warn(&id, &reason))?;
     }
     for (position, entry) in entries.into_iter().enumerate() {
         let folder = root.join(&entry.id);
-        let record = safe_id(&entry.id).ok().and_then(|()| finished(&folder));
-        let done = record.is_some();
+        let record = safe_id(&entry.id).ok().and_then(|()| read_record(&folder));
+        let converted = record.is_some();
+        let done = record.as_ref().is_some_and(|r| finished(&folder, r));
         // New lessons or a new order at the source move the finished ones, chosen or not.
-        if let Some(mut record) = record.filter(|r| r.position != position && !batch.dry_run) {
+        if let Some(mut record) = record.filter(|r| {
+            !batch.dry_run && ((done && r.position != position) || r.withdrawn != entry.blocked)
+        }) {
             record.position = position;
-            let part = folder.join("lesson.part");
-            fs::write(&part, serde_json::to_vec_pretty(&record)?)?;
-            rename(&part, &folder.join(RECORD))?;
+            record.withdrawn.clone_from(&entry.blocked);
+            write_record(&folder, &record)?;
         }
         let chosen = batch.only.is_empty() || batch.only.contains(&entry.id);
-        if let Some(reason) = entry.blocked.as_ref().filter(|_| chosen || done) {
+        if let Some(reason) = entry.blocked.as_ref().filter(|_| chosen || converted) {
             summary.refused += 1;
-            let reason = if done { warn(&entry.id, reason) } else { reason.clone() };
+            let reason = if converted { warn(&entry.id, reason) } else { reason.clone() };
             log("refused.jsonl", &entry, reason)?;
         } else if !chosen {
             continue;
@@ -213,9 +240,10 @@ pub fn run(source: &dyn Source, library: &Path, batch: &Batch) -> Result<Summary
         }
     }
     if outdated > 0 {
+        let status = if batch.dry_run { "A non-dry run will mark them" } else { "They are marked" };
         println!(
-            "WARNING: {outdated} converted lessons may no longer be shared. Delete their folders and build \
-             the website again; see {}",
+            "WARNING: {outdated} converted lessons may no longer be shared. {status} for automatic exclusion \
+             from rebuilt sites and packs. Local files are kept; see {}",
             root.join("refused.jsonl").display()
         );
     }
@@ -359,6 +387,7 @@ fn one(
             duration_s,
             captions: captions.is_some(),
             listen,
+            withdrawn: None,
             work_s: started.elapsed().as_secs_f64(),
         };
         fs::remove_dir_all(&work)?;

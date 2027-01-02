@@ -14,7 +14,7 @@
 
 ---
 
-Lesson videos are often too large for students whose internet is slow or paid for by the megabyte. **onebar** compresses openly licensed lesson videos by **~25&times;** and builds a featherweight static website (under 6 KB gzipped) where students can save lessons and quizzes to watch offline. It is free, open source, and not for profit.
+Lesson videos are often too large for students whose internet is slow or paid for by the megabyte. **onebar** compresses openly licensed lesson videos and builds a static website where students can save lessons and quizzes to watch offline. In the six-lesson Wikimedia Commons benchmark, AV1 videos were **~25&times; smaller**, at about **2.6 MB per 10 minutes**. The core website shell (`app.js`, `style.css`, and the `sw.js` service worker) is under 6 KB gzipped, excluding per-page HTML. It is free, open source, and not for profit.
 
 ## See it in action
 
@@ -27,7 +27,7 @@ Lesson videos are often too large for students whose internet is slow or paid fo
 
 ## Compression results
 
-Six real, openly licensed lessons (32 minutes total):
+Six openly licensed lessons from Wikimedia Commons (32 minutes total). These figures describe this benchmark, not every video:
 
 | Format | Total size | Reduction | Plays on |
 |---|---:|---:|---|
@@ -44,7 +44,19 @@ Every lesson with audio also gets `slides-small.mp4` (voice + crisp slide stills
 
 - [Rust](https://rustup.rs) 1.89 or newer
 - [FFmpeg](https://ffmpeg.org) (`ffmpeg` and `ffprobe` on `PATH`) with `libx264`, `libsvtav1`, `libopus`, and `libwebp`:
-  - **Ubuntu / Debian:** `sudo apt install ffmpeg`
+  - **Ubuntu 22.04 (x86-64):** The default `apt` FFmpeg lacks `libsvtav1`. Use the same [BtbN GPL static build](https://github.com/BtbN/FFmpeg-Builds) as CI:
+
+    ```bash
+    mkdir -p "$HOME/.local/ffmpeg"
+    curl -fsSL --retry 5 --retry-all-errors -o /tmp/onebar-ffmpeg.tar.xz \
+      https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz
+    tar -xJf /tmp/onebar-ffmpeg.tar.xz -C "$HOME/.local/ffmpeg" --strip-components=1
+    export PATH="$HOME/.local/ffmpeg/bin:$PATH"
+    ffmpeg -hide_banner -encoders | grep -E ' (libsvtav1|libx264|libopus|libwebp) '
+    ```
+
+    Check that all four encoders are listed. Add the `export PATH` line to your shell startup file to keep using this build in new terminals.
+  - **Other Linux distributions:** Install FFmpeg from your package manager if its build includes all four encoders above; otherwise use a static build for your architecture.
   - **macOS:** `brew install ffmpeg-full` and put `$(brew --prefix ffmpeg-full)/bin` first on `PATH`
   - **Windows:** `winget install Gyan.FFmpeg`
 
@@ -52,6 +64,7 @@ Every lesson with audio also gets `slides-small.mp4` (voice + crisp slide stills
 
 ```bash
 cargo build --release
+export PATH="$PWD/target/release:$PATH"
 
 # 1. Fetch and compress lessons from Oak National Academy (needs OAK_API_KEY)
 onebar oak ks3 maths --limit 3
@@ -84,7 +97,7 @@ onebar pack --subject maths --year 7
 
 Results go to `lessons/oak/<lesson>/`. Runs can be stopped at any time; the same command resumes. Failed lessons are logged in `failures.jsonl` and lessons with an unsuitable licence in `refused.jsonl`.
 
-Oak metadata is cached in `lessons/.cache/oak/` for a week (`--refresh` fetches sooner). Every run re-checks sharing permissions; withdrawn lessons are flagged in `refused.jsonl` without deleting local files.
+Oak metadata is cached in `lessons/.cache/oak/` for a week (`--refresh` fetches sooner). Every run re-checks sharing permissions. A run without `--dry-run` marks withdrawn lessons and logs them in `refused.jsonl`. Rebuilt sites and packs automatically exclude those lessons without deleting local lesson files. Replace any previously published copies separately.
 
 Oak lessons also fetch starter and exit quizzes with small WebP + JPEG images (for older browsers like iOS 13). Questions that cannot be asked on a phone are logged in `quiz-skipped.jsonl`.
 
