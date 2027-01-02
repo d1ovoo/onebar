@@ -194,8 +194,8 @@ pub fn run(source: &dyn Source, library: &Path, batch: &Batch) -> Result<Summary
         println!("WARNING: {id} is already converted, but may no longer be shared: {reason}");
         format!("already converted, no longer shareable: {reason}")
     };
-    for (id, reason) in withdrawn {
-        let Some((folder, r)) = others.iter_mut().find(|(_, r)| r.lesson.id == id) else { continue };
+    for (id, reason) in &withdrawn {
+        let Some((folder, r)) = others.iter_mut().find(|(_, r)| r.lesson.id == *id) else { continue };
         summary.refused += 1;
         let entry = Entry {
             id: id.clone(),
@@ -204,11 +204,20 @@ pub fn run(source: &dyn Source, library: &Path, batch: &Batch) -> Result<Summary
             unit_id: String::new(),
             blocked: None,
         };
-        if !batch.dry_run && r.withdrawn.as_ref() != Some(&reason) {
+        if !batch.dry_run && r.withdrawn.as_ref() != Some(reason) {
             r.withdrawn = Some(reason.clone());
             write_record(folder, r)?;
         }
-        log("refused.jsonl", &entry, warn(&id, &reason))?;
+        log("refused.jsonl", &entry, warn(id, reason))?;
+    }
+    if !batch.dry_run {
+        let withdrawn_ids: HashSet<&str> = withdrawn.iter().map(|(id, _)| id.as_str()).collect();
+        for (folder, r) in &mut others {
+            if r.withdrawn.is_some() && !withdrawn_ids.contains(r.lesson.id.as_str()) {
+                r.withdrawn = None;
+                write_record(folder, r)?;
+            }
+        }
     }
     for (position, entry) in entries.into_iter().enumerate() {
         let folder = root.join(&entry.id);

@@ -457,6 +457,19 @@ fn a_cached_run_notices_lessons_that_oak_restricts_or_withdraws() {
     assert_eq!(done.converted, 0);
     let records = onebar::library::records(&dir).unwrap();
     assert_eq!(records.iter().map(|(_, r)| r.lesson.id.as_str()).collect::<Vec<_>>(), ["fine", "good"]);
+
+    let (other_restored, _) = server(|p, _| match p {
+        LICENCES => ok(r#"{"good":"ogl-compatible","bare":"ogl-compatible","fine":"ogl-compatible","gone":"ogl-compatible"}"#),
+        _ => small_oak(p),
+    });
+    let other = oak(&other_restored, &cache);
+    assert!(other.list().unwrap().iter().all(|entry| entry.id != "gone"));
+    onebar::library::run(&other, &dir, &dry).unwrap();
+    assert_eq!(onebar::library::records(&dir).unwrap().len(), 2);
+    let done = onebar::library::run(&other, &dir, &batch).unwrap();
+    assert_eq!((done.refused, done.converted), (0, 0));
+    let records = onebar::library::records(&dir).unwrap();
+    assert_eq!(records.iter().map(|(_, r)| r.lesson.id.as_str()).collect::<Vec<_>>(), ["fine", "gone", "good"]);
 }
 
 #[test]
