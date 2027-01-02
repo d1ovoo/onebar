@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>onebar: school lessons that work on one bar of signal</title>
+<title>onebar — School lessons that work on one bar of signal</title>
 <meta name="description" content="onebar makes lesson videos about 25 times smaller, for students with slow or expensive internet. Free, open source and not for profit.">
-<meta property="og:title" content="onebar: school lessons that work on one bar of signal">
+<meta property="og:title" content="onebar — School lessons that work on one bar of signal">
 <meta property="og:description" content="Lesson videos made about 25 times smaller, for students with slow or expensive internet. Free, open source and not for profit.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://d1ovoo.github.io/onebar/">
@@ -158,10 +158,10 @@
   </section>
 
   <section class="shell section" id="benchmarks">
-    <div class="section-intro">
+    <div class="section-intro" id="compression">
       <p class="eyebrow">03 / Benchmarks</p>
       <h2>Same lessons. Far fewer megabytes.</h2>
-      <p>We measured six real lessons totalling 32 minutes. AV1 uses the least data; H.264 is the smaller alternative for devices that can’t play AV1.</p>
+      <p>We measured six real lessons totalling 32 minutes. AV1 uses the least data; H.264 takes about 6.3 MB per 10 minutes and works on older devices that can’t play AV1.</p>
     </div>
     <div class="chart">
       <h3>Total video size</h3>
@@ -268,14 +268,14 @@
           <li><a href="https://github.com/d1ovoo/onebar">GitHub repo <span aria-hidden="true">↗</span></a></li>
         </ul>
       </div>
-      <div class="terminal">
+      <div class="terminal" id="quickstart">
         <h3>CLI quick start</h3>
         <p>With onebar installed, fetch lessons from Oak (requires an API key) or convert a local folder. Then build a site or export an offline pack.</p>
         <pre><code>onebar oak ks3 maths --limit 3
 onebar folder &lt;path&gt;
 onebar site
 onebar pack --subject maths --year 7</code></pre>
-        <a href="https://github.com/d1ovoo/onebar#needs">Setup instructions <span aria-hidden="true">↗</span></a>
+        <a href="https://github.com/d1ovoo/onebar#get-started">Setup instructions <span aria-hidden="true">↗</span></a>
       </div>
     </div>
   </section>
