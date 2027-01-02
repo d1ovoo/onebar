@@ -1,0 +1,68 @@
+import math
+import os
+from pathlib import Path
+import subprocess
+import sys
+import wave
+from array import array
+from tempfile import TemporaryDirectory
+
+RATE = 48000
+DURATION = 35
+BEATS = (0, 6, 13.5, 22.5, 29.5)
+TAPS = (14.4, 16.5, 18.8, 23.8, 25.0, 26.3)
+PUBLIC = Path(__file__).resolve().parents[1] / "public"
+
+
+def synthesize(path):
+    samples = [[0.0] * (RATE * DURATION) for _ in range(2)]
+
+    def note(at, length, pitch, level, decay, pan, kind):
+        gains = (math.sqrt((1 - pan) / 2), math.sqrt((1 + pan) / 2))
+        for n in range(min(round(length * RATE), RATE * DURATION - round(at * RATE))):
+            t = n / RATE
+            phase = math.tau * pitch * t
+            attack = min(t / (0.005 if kind == "tap" else 0.09), 1)
+            tail = min(1, (length - t) / 0.12)
+            signal = math.sin(phase) + 0.18 * math.sin(phase * 2.003)
+            if kind == "tap":
+                signal += 0.24 * math.sin(phase * 2.67) + 0.08 * math.sin(phase * 4.61)
+            value = level * attack * tail * math.exp(-t * decay) * signal
+            for channel, gain in zip(samples, gains):
+                channel[round(at * RATE) + n] += value * gain
+
+    chords = ((110, 164.81, 246.94), (98, 146.83, 220), (82.41, 123.47, 196), (98, 146.83, 246.94))
+    for bar in range(11):
+        chord = chords[bar % len(chords)]
+        for i, freq in enumerate(chord):
+            note(bar * 3.2 + 0.2 + i * 0.23, 3.2, freq, 0.038 - i * 0.006, 1.05, i * 0.38 - 0.32, "string")
+        for delta in (0, 1.6):
+            at = bar * 3.2 + delta
+            if not 22.1 <= at <= 23.6:
+                note(at, 0.9, chord[0] / 2, 0.062, 4.0, 0, "pulse")
+    for i, at in enumerate(BEATS):
+        note(at, 1.15, 73.42 if at == 22.5 else 110 * (1 + (i % 3) / 6), 0.072, 2.9, 0, "pulse")
+    for i, at in enumerate(TAPS):
+        note(at, 0.14, 215 + (i % 3) * 32, 0.041, 28, (i % 3 - 1) * 0.16, "tap")
+
+    pcm = array("h")
+    for i, (left, right) in enumerate(zip(*samples)):
+        t = i / RATE
+        fade = min(1, t / 0.04, (DURATION - t) / 1.2)
+        pcm.extend(int(value * fade * 32767) for value in (left, right))
+    if sys.byteorder != "little":
+        pcm.byteswap()
+    with wave.open(str(path), "wb") as audio:
+        audio.setparams((2, 2, RATE, 0, "NONE", "not compressed"))
+        audio.writeframes(pcm.tobytes())
+
+
+if __name__ == "__main__":
+    PUBLIC.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory() as directory:
+        wav = Path(directory) / "bed.wav"
+        synthesize(wav)
+        subprocess.run([
+            os.getenv("FFMPEG", "ffmpeg"), "-hide_banner", "-loglevel", "error", "-y", "-i", str(wav),
+            "-codec:a", "libmp3lame", "-b:a", "128k", str(PUBLIC / "audio-bed.mp3")
+        ], check=True)
