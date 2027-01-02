@@ -140,7 +140,9 @@ def key_of(clip, cfg):
 
 
 def chosen(which):
-    return [c for c in CLIPS if which == "all" or c["set"] == which]
+    if which == "all":
+        return [c for c in CLIPS if (ROOT / c["source"]).exists()]
+    return [c for c in CLIPS if c["set"] == which]
 
 
 def rank(names, which):
