@@ -118,6 +118,7 @@ pub fn produce(
     out: &Path,
     lesson: &Lesson,
     settings: &Settings,
+    matrix: Option<&str>,
 ) -> Result<(Vec<VideoFile>, f64)> {
     settings.check()?;
     let info = media::probe(source)?;
@@ -131,7 +132,7 @@ pub fn produce(
     let (standard, small) = (out.join(STANDARD), out.join(SMALL));
 
     let size = media::working_size(&info, settings.height);
-    let pictures = format!("fps={}:start_time=0,{}", needs.fps, media::to_working_format(&info, size));
+    let pictures = format!("fps={}:start_time=0,{}", needs.fps, media::to_working_format(&info, size, matrix));
     // The fast versions of both encoders look at most as good as the slow ones used for the lesson.
     // Beyond 33 and 62 faint lines become weaker than they were, which the score does not notice.
     let crfs = if settings.fixed_crf {

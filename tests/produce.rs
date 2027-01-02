@@ -61,7 +61,7 @@ fn both_files_hold_the_whole_lesson_in_the_promised_formats() {
     let dir = folder("produce-both");
     source(&dir.join("in.mp4"), 6, &[]);
     let s = Settings::default();
-    let (files, seconds) = produce(&dir.join("in.mp4"), &dir, &lesson("Maths"), &s).unwrap();
+    let (files, seconds) = produce(&dir.join("in.mp4"), &dir, &lesson("Maths"), &s, None).unwrap();
     assert_eq!(files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), [SMALL, STANDARD]);
     assert!((seconds - 6.0).abs() < 0.3, "{seconds}");
     for (name, video, sound) in [(SMALL, "av1", "opus"), (STANDARD, "h264", "aac")] {
@@ -89,7 +89,7 @@ fn both_files_hold_the_whole_lesson_in_the_promised_formats() {
 fn music_gets_more_pictures_and_better_sound() {
     let dir = folder("produce-music");
     source(&dir.join("in.mp4"), 4, &[]);
-    produce(&dir.join("in.mp4"), &dir, &lesson("Music"), &quick()).unwrap();
+    produce(&dir.join("in.mp4"), &dir, &lesson("Music"), &quick(), None).unwrap();
     let streams = ask(&dir.join(STANDARD), "stream=r_frame_rate,sample_rate");
     assert!(streams.contains("10/1") && streams.contains("44100"), "{streams}");
 }
@@ -109,7 +109,7 @@ fn players_can_jump_to_the_moment_the_slide_changes() {
     let whole = dir.join("in.mkv");
     media::run(["-i", &one, "-i", &two, "-filter_complex", "[0:v][1:v]concat=n=2", "-c:v", "ffv1", whole.to_str().unwrap()]).unwrap();
     let s = Settings { keyframe_every: 15.0, ..quick() };
-    let (files, _) = produce(&whole, &dir, &lesson("Maths"), &s).unwrap();
+    let (files, _) = produce(&whole, &dir, &lesson("Maths"), &s, None).unwrap();
     for f in files {
         let packets = ask(&dir.join(&f.name), "packet=pts_time,flags");
         let keys: Vec<&str> = packets.lines().filter(|l| l.contains("flags=K")).collect();
@@ -140,7 +140,7 @@ fn only_lessons_that_still_look_right_are_compressed_more() {
 fn a_lesson_without_sound_works() {
     let dir = folder("produce-silent");
     source(&dir.join("in.mp4"), 3, &["-an"]);
-    let (files, _) = produce(&dir.join("in.mp4"), &dir, &lesson("Art"), &quick()).unwrap();
+    let (files, _) = produce(&dir.join("in.mp4"), &dir, &lesson("Art"), &quick(), None).unwrap();
     assert!(files.iter().all(|f| !f.mime.contains(',')), "{files:?}");
 }
 
@@ -150,11 +150,11 @@ fn a_late_start_is_fine_but_a_cut_off_download_is_not() {
     // Like a part taken from a longer video: its first picture is at 40 seconds.
     source(&dir.join("late.mkv"), 4, &["-output_ts_offset", "40"]);
     let s = quick();
-    let (_, seconds) = produce(&dir.join("late.mkv"), &dir, &lesson("Maths"), &s).unwrap();
+    let (_, seconds) = produce(&dir.join("late.mkv"), &dir, &lesson("Maths"), &s, None).unwrap();
     assert!((seconds - 4.0).abs() < 0.3, "{seconds}");
 
     source(&dir.join("whole.mp4"), 20, &["-movflags", "+faststart"]);
     let whole = fs::read(dir.join("whole.mp4")).unwrap();
     fs::write(dir.join("half.mp4"), &whole[..whole.len() / 2]).unwrap();
-    assert!(produce(&dir.join("half.mp4"), &dir, &lesson("Maths"), &s).is_err());
+    assert!(produce(&dir.join("half.mp4"), &dir, &lesson("Maths"), &s, None).is_err());
 }

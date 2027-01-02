@@ -118,7 +118,7 @@ pub fn add_listening(library: &Path) -> Result<usize> {
             continue;
         }
         let best = &record.files[record.files.len() - 1].name;
-        record.listen = listen::make(&folder.join(best), &folder, &record.files)?;
+        record.listen = listen::make(&folder.join(best), &folder, &record.files, None)?;
         if record.listen.is_some() {
             // Replaced in one step, so that a stopped run never leaves half a record.
             let new = folder.join("lesson.json.part");
@@ -334,8 +334,8 @@ fn one(
     let result = (|| {
         let original = work.join("original");
         source.video(entry, &original)?;
-        let (files, duration_s) = produce(&original, &part, &lesson, settings)?;
-        let listen = listen::make(&original, &part, &files)?;
+        let (files, duration_s) = produce(&original, &part, &lesson, settings, source.colour_matrix())?;
+        let listen = listen::make(&original, &part, &files, source.colour_matrix())?;
         let captions = source.captions(entry)?;
         if let Some(text) = &captions {
             fs::write(part.join(CAPTIONS), text)?;

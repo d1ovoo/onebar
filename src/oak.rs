@@ -552,6 +552,11 @@ impl Source for Oak {
         "oak"
     }
 
+    fn colour_matrix(&self) -> Option<&'static str> {
+        // Oak videos use BT.601 even when their labels say otherwise.
+        Some("bt601")
+    }
+
     fn list(&self) -> Result<Vec<Entry>> {
         let sequence = self.sequence()?;
         let file = self.bulk(&sequence)?;

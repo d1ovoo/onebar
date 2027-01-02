@@ -196,13 +196,13 @@ pub fn working_size(info: &SourceInfo, height: usize) -> Size {
 }
 
 /// ffmpeg filters that turn pictures of the source into the working size and colours.
-pub fn to_working_format(info: &SourceInfo, size: Size) -> String {
+pub fn to_working_format(info: &SourceInfo, size: Size, matrix: Option<&str>) -> String {
     // Players assume BT.709 for HD and BT.601 for smaller videos when a file does not say.
-    let matrix = match &info.color_matrix {
+    let matrix = matrix.unwrap_or(match &info.color_matrix {
         Some(_) => "auto",
         None if info.height >= 720 || info.width >= 1280 => "bt709",
         None => "bt601",
-    };
+    });
     format!(
         "scale={}:{}:in_color_matrix={matrix}:out_color_matrix=bt709:out_range=tv,setsar=1,\
          format=yuv420p,{TAG}",
@@ -406,4 +406,32 @@ pub fn raw_input(size: Size, fps: f64) -> Vec<String> {
     .iter()
     .map(|s| s.to_string())
     .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn source_colour_matrix_overrides_labels_and_size_guess() {
+        let mut info = SourceInfo {
+            bytes: 0,
+            duration: 0.0,
+            width: 1280,
+            height: 720,
+            pixel_aspect: 1.0,
+            color_matrix: Some("bt709".into()),
+            has_audio: false,
+        };
+        let size = Size { w: 1280, h: 720 };
+
+        assert!(to_working_format(&info, size, Some("bt601")).contains("in_color_matrix=bt601"));
+        assert!(to_working_format(&info, size, None).contains("in_color_matrix=auto"));
+
+        info.color_matrix = None;
+        assert!(to_working_format(&info, size, None).contains("in_color_matrix=bt709"));
+        info.width = 640;
+        info.height = 360;
+        assert!(to_working_format(&info, Size { w: 640, h: 360 }, None).contains("in_color_matrix=bt601"));
+    }
 }
