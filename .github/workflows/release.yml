@@ -1,0 +1,81 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux-x86_64
+            ext: ""
+            archive: tar.gz
+          - os: macos-latest
+            target: macos-aarch64
+            ext: ""
+            archive: tar.gz
+          - os: windows-latest
+            target: windows-x86_64
+            ext: ".exe"
+            archive: zip
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Build release binary
+        shell: bash
+        run: cargo build --release --locked
+      - name: Package binary
+        shell: bash
+        run: |
+          stage="onebar-${{ matrix.target }}"
+          mkdir -p "$stage"
+          cp "target/release/onebar${{ matrix.ext }}" LICENSE README.md "$stage/"
+          if [ "${{ matrix.archive }}" = "tar.gz" ]; then
+            tar -czf "${stage}.tar.gz" "$stage"
+          else
+            7z a "${stage}.zip" "$stage"
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: onebar-${{ matrix.target }}
+          path: onebar-${{ matrix.target }}.${{ matrix.archive }}
+
+  publish:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Generate checksums
+        working-directory: dist
+        run: sha256sum onebar-* > SHA256SUMS.txt
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/* \
+            --title "onebar ${GITHUB_REF_NAME}" \
+            --generate-notes
