@@ -95,7 +95,8 @@ files to lessons that were converted before.
 
 `onebar site` makes the folder `site/` from everything in `lessons/`. Open `site/index.html` to look at
 it. For students, copy the folder to any web host with `https` that supports partial downloads (range
-requests). Saving lessons inside the browser works only there or on `localhost`.
+requests). Saving lessons inside the browser works only there or on `localhost`. The host should compress
+`.html`, `.css`, `.js` and `.vtt` files, and must not compress `.mp4` files.
 
 Saved lessons update themselves when the student is online: the page, captions and quiz, but never the video
 without asking. To withdraw a lesson, build the website without it, so that its page answers 404 or 410. Students

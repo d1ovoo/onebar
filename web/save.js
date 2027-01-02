@@ -19,7 +19,9 @@ window.onebarSave = function (app) {
       var from = n * PIECE, to = Math.min(total, from + PIECE) - 1;
       return cache.match(copy.key(n)).then(function (have) {
         if (have) return;
-        return fetch(src, { headers: { Range: 'bytes=' + from + '-' + to }, cache: 'no-store' }).then(function (r) {
+        // What the student has just watched is not paid for twice. The browser may remember an old file,
+        // so further tries ask the website.
+        return fetch(src, { headers: { Range: 'bytes=' + from + '-' + to }, cache: tries > 2 ? 'default' : 'no-store' }).then(function (r) {
           if (r.status !== 206 && r.status !== 200) throw new Error('status ' + r.status);
           var range = /\/(\d+)$/.exec(r.headers.get('Content-Range'));
           if (range && +range[1] !== total) throw new Error('changed');
@@ -31,7 +33,7 @@ window.onebarSave = function (app) {
           return cache.put(copy.key(n), new Response(b));
         });
       }).catch(function (e) {
-        if (tries > 0 && e.name !== 'QuotaExceededError' && e.message !== 'changed') {
+        if (tries > 0 && e.name !== 'QuotaExceededError' && (e.message !== 'changed' || tries > 2)) {
           return app.wait(2000).then(function () { return piece(n, tries - 1); });
         }
         throw e;
