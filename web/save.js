@@ -15,14 +15,20 @@ window.onebarSave = function (app) {
   // and stops everything by throwing. The pieces stay until `rest` is done too.
   function video(copy, progress, rest) {
     var cache = copy.cache, src = copy.src, total = copy.total, count = Math.ceil(total / PIECE);
+    // What the student has just watched is not paid for twice. But the browser, or an earlier save, may
+    // have another version of the file: then everything comes from the website.
+    var reuse = true, tag;
     function piece(n, tries) {
       var from = n * PIECE, to = Math.min(total, from + PIECE) - 1;
       return cache.match(copy.key(n)).then(function (have) {
         if (have) return;
-        return fetch(src, { headers: { Range: 'bytes=' + from + '-' + to }, cache: 'no-store' }).then(function (r) {
+        return fetch(src, { headers: { Range: 'bytes=' + from + '-' + to }, cache: reuse && tries > 2 ? 'default' : 'no-store' }).then(function (r) {
           if (r.status !== 206 && r.status !== 200) throw new Error('status ' + r.status);
           var range = /\/(\d+)$/.exec(r.headers.get('Content-Range'));
           if (range && +range[1] !== total) throw new Error('changed');
+          var now = r.headers.get('ETag') || r.headers.get('Last-Modified');
+          if (reuse && tag && now !== tag) throw new Error('mixed');
+          tag = now;
           return r.blob();
         }).then(function (b) {
           // A server without partial downloads sends the whole file each time: take our part.
@@ -31,7 +37,7 @@ window.onebarSave = function (app) {
           return cache.put(copy.key(n), new Response(b));
         });
       }).catch(function (e) {
-        if (tries > 0 && e.name !== 'QuotaExceededError' && e.message !== 'changed') {
+        if (tries > 0 && e.name !== 'QuotaExceededError' && e.message !== 'changed' && e.message !== 'mixed') {
           return app.wait(2000).then(function () { return piece(n, tries - 1); });
         }
         throw e;
@@ -43,7 +49,13 @@ window.onebarSave = function (app) {
       progress(Math.min(total, n * PIECE));
       return n < count ? piece(n, 3).then(function () { return next(n + 1); }) : null;
     }
-    return Promise.resolve(0).then(next).then(function () {
+    return Promise.resolve(0).then(next).catch(function (e) {
+      if (!reuse || e.message !== 'changed' && e.message !== 'mixed') throw e;
+      reuse = false;
+      var old = [];
+      if (e.message === 'mixed') for (var n = 0; n < count; n++) old.push(cache.delete(copy.key(n)));
+      return Promise.all(old).then(function () { return next(0); });
+    }).then(function () {
       var all = [];
       for (var n = 0; n < count; n++) all.push(cache.match(copy.key(n)).then(function (r) { return r.blob(); }));
       return Promise.all(all);

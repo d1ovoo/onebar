@@ -3,7 +3,9 @@ var CORE = 'core-VERSION', SAVED = 'saved';
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CORE).then(function (c) {
-    return c.addAll(['index.html', 'saved.html', 'style.css', 'app.js']);
+    // A first visitor has just fetched most of these. An update must not take the browser's old copies.
+    var cache = self.registration.active ? 'no-cache' : 'default';
+    return c.addAll(['index.html', 'saved.html', 'style.css', 'app.js'].map(function (f) { return new Request(f, { cache: cache }); }));
   }).then(function () { return self.skipWaiting(); }));
 });
 
@@ -25,7 +27,7 @@ self.addEventListener('fetch', function (e) {
 
 function page(request, url) {
   var plain = url.origin + url.pathname.replace(/\/$/, '/index.html');
-  if (/\/(quiz|save|questions|update|study)\.js$|\/q\d+\.(webp|jpg)$/.test(plain)) return quiz(request, plain);
+  if (/\/(quiz|save|questions|update|study)\.js$|\/q\d+\.(webp|jpg)$|\/s\/[^\/]+$/.test(plain)) return kept(request, plain).catch(offline);
   if (/\.vtt$|\/text\.html$/.test(plain)) plain += url.search; // the version
   // The newest version first, then the copy that came with a saved lesson.
   return caches.open(CORE).then(function (c) { return c.match(plain); }).then(function (hit) {
@@ -33,27 +35,28 @@ function page(request, url) {
   }).then(function (hit) {
     return hit || fetch(request).catch(function (error) {
       return caches.match(plain).then(function (kept) { if (kept) return kept; throw error; });
-    }).catch(function (error) {
-      if (request.mode !== 'navigate') throw error;
-      return Response.redirect(self.registration.scope + 'saved.html?offline');
-    });
+    }).catch(offline);
   });
+  function offline(error) {
+    if (request.mode !== 'navigate') throw error;
+    return Response.redirect(self.registration.scope + 'saved.html?offline');
+  }
 }
 
-// What a student has seen of a quiz is kept, so that reviews need no internet. The scripts are
-// replaced together with the rest of the site. Questions and pictures have their version in the
-// address, so they are not fetched twice and a corrected quiz is fetched. The old one stays for tabs
-// and kept pages that still ask for it.
-function quiz(request, plain) {
-  var script = /\/(quiz|save|update|study)\.js$/.test(plain), key = script ? plain : request.url;
-  function kept() { return caches.match(key); }
-  return (script ? caches.open(CORE).then(function (c) { return c.match(plain); }) : kept()).then(function (hit) {
-    return hit || fetch(request).then(function (r) {
+// What a student has seen of a quiz is kept, so that reviews need no internet. The scripts,
+// and the lists of lessons that were opened, are replaced together with the rest of the site. Questions
+// and pictures have their version in the address, so they are not fetched twice and a corrected quiz is
+// fetched. The old one stays for tabs and kept pages that still ask for it.
+function kept(request, plain) {
+  var core = /\/(quiz|save|update|study)\.js$|\/s\/[^\/]+$/.test(plain), key = core ? plain : request.url;
+  function old() { return caches.match(key); }
+  return (core ? caches.open(CORE).then(function (c) { return c.match(plain); }) : old()).then(function (hit) {
+    return hit || fetch(core ? new Request(request.url, { cache: 'no-cache', redirect: request.redirect }) : request).then(function (r) {
       var copy = r.clone();
-      if (r.status === 200) caches.open(script ? CORE : 'quiz').then(function (c) { return c.put(key, copy); }).catch(function () {});
+      if (r.status === 200) caches.open(core ? CORE : 'quiz').then(function (c) { return c.put(key, copy); }).catch(function () {});
       return r;
     }).catch(function (error) {
-      return kept().then(function (old) { if (old) return old; throw error; });
+      return old().then(function (copy) { if (copy) return copy; throw error; });
     });
   });
 }

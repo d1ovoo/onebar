@@ -174,6 +174,12 @@ const BARE: &str = "<b>This device cannot open the pages from here.</b> If this 
 /// A complete page. `root` leads back to the top folder, `colour` is the spine of the subject.
 fn page(root: &str, title: &str, colour: Option<&str>, back: Option<(&str, &str)>, body: &str, pack: bool) -> String {
     let spine = colour.map(|c| format!(" class=\"in\" style=\"border-color:{c}\"")).unwrap_or_default();
+    // The home page carries its own style: a first visitor sees it one round trip earlier.
+    let style = if back.is_none() && !pack {
+        format!("<style>{}</style>", short_style(CSS))
+    } else {
+        format!("<link rel=\"stylesheet\" href=\"{root}style.css\">")
+    };
     let back = match back {
         Some((address, text)) => format!("<a href=\"{address}\">Back to {}</a>", esc(text)),
         None => "<span></span>".to_owned(),
@@ -189,7 +195,7 @@ fn page(root: &str, title: &str, colour: Option<&str>, back: Option<(&str, &str)
     format!(
         "<!DOCTYPE html>{nl}<html lang=\"en\" data-root=\"{root}\"{mark}><head><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
-         <title>{title}</title><link rel=\"stylesheet\" href=\"{root}style.css\">\
+         <title>{title}</title>{style}\
          <link rel=\"icon\" href=\"data:,\"></head>{nl}<body{spine}>\
          <header>{back}{saved}{nl}\
          <main>{body}</main>{nl}<footer><p>Free to use. This site is not run or endorsed by the \
@@ -298,6 +304,11 @@ fn year_page(subject: &str, year: &Year, lessons: &[&Record], pack: bool) -> Str
 fn short(script: &str) -> String {
     let lines = script.lines().map(str::trim_start).filter(|l| !l.is_empty() && !l.starts_with("//"));
     lines.flat_map(|l| [l, "\n"]).collect()
+}
+
+fn short_style(css: &str) -> String {
+    let code = css.split("/*").enumerate().map(|(n, part)| if n == 0 { part } else { part.split_once("*/").map_or("", |p| p.1) });
+    code.flat_map(str::lines).map(str::trim).filter(|l| !l.is_empty()).flat_map(|l| [l, "\n"]).collect()
 }
 
 /// For the address of a file that can change: phones keep what they have under the old one.
@@ -576,20 +587,24 @@ pub(crate) fn write(found: &[(PathBuf, Record)], out: &Path, pack: bool) -> Resu
         );
         fs::write(out.join("l").join(file), html)?;
     }
+    // A new version number makes phones fetch the new home page, lists and scripts.
+    let mut version = DefaultHasher::new();
     for (subject, years) in &subjects {
         let (name, colour) = (slug(subject), Some(cover(subject)));
         let html = page("../", subject, colour, Some(("../index.html", "subjects")), &subject_page(subject, years), pack);
+        html.hash(&mut version);
         fs::write(out.join("s").join(format!("{name}.html")), html)?;
         let own = format!("{name}.html");
         let back = if years.len() == 1 { ("../index.html", "subjects") } else { (own.as_str(), subject.as_str()) };
         for (year, lessons) in years {
             let title = format!("{subject}, {}", year.1);
             let html = page("../", &title, colour, Some(back), &year_page(subject, year, lessons, pack), pack);
+            html.hash(&mut version);
             fs::write(out.join("s").join(format!("{name}-{}.html", slug(&year.1))), html)?;
         }
     }
     let home = page("", "School lessons that use very little data", None, None, &home(&subjects, &records, pack), pack);
-    fs::write(out.join("style.css"), CSS)?;
+    fs::write(out.join("style.css"), short_style(CSS))?;
     fs::write(out.join("app.js"), short(JS))?;
     fs::write(out.join("study.js"), short(STUDY))?;
     if pack {
@@ -597,8 +612,6 @@ pub(crate) fn write(found: &[(PathBuf, Record)], out: &Path, pack: bool) -> Resu
         return Ok(());
     }
     let saved = page("", "Saved lessons", None, Some(("index.html", "subjects")), SAVED, pack);
-    // A new version number makes phones fetch the new home page and script.
-    let mut version = DefaultHasher::new();
     (&home, &saved, CSS, JS, WORKER, PLAYER, SAVER, UPDATER, STUDY).hash(&mut version);
     fs::write(out.join("index.html"), home)?;
     fs::write(out.join("saved.html"), saved)?;

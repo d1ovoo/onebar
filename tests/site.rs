@@ -98,6 +98,8 @@ fn every_link_leads_somewhere_and_pages_stay_small() {
         .map(|f| fs::metadata(out.join(f)).unwrap().len())
         .sum();
     assert!(first < 20_000, "{first}");
+    let home = fs::read_to_string(out.join("index.html")).unwrap();
+    assert!(home.contains("<style>") && !home.contains("stylesheet"), "the home page waits for no other file");
     // The script for studying is fetched with the first lesson, not before.
     for f in ["index.html", "saved.html", "sw.js"] {
         assert!(!fs::read_to_string(out.join(f)).unwrap().contains("'study.js'"));
@@ -132,6 +134,11 @@ fn rebuilding_is_safe() {
     site::build(&library, &out).unwrap();
     assert_eq!(before, version(&out), "phones would fetch everything again without a reason");
     add(&library, "f", "New", "Science", "3", "Plants", 6);
+    site::build(&library, &out).unwrap();
+    assert_ne!(before, version(&out));
+    // Phones keep the lists they opened, so a change that only a list shows needs a new version too.
+    let before = version(&out);
+    add(&library, "f", "Newer", "Science", "3", "Plants", 6);
     site::build(&library, &out).unwrap();
     assert_ne!(before, version(&out));
     // The converted lessons are untouched, and foreign folders are never emptied.

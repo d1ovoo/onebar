@@ -257,6 +257,9 @@ complexity, B at about 10% less is not. C has almost no complexity, so even a mo
   Changed small files have new addresses, and the page that names them is replaced last, in one step. A changed
   video is recognised by its size in bytes; `ETag`s also change when a host only copies the same file again.
 - Captions and the lesson as text, if the source has them.
+- The home page carries its own style, so a first visitor sees it one round trip earlier. Other pages share
+  `style.css`. Lists of lessons that were opened are kept until the website changes; lesson pages are not.
+- Saving a video uses what the browser still has from watching it.
 - Attribution, licence, original link and third-party credits on every lesson page; title, maker and licence
   also inside the video files, for when they are passed on.
 - All links are relative and name a file. `onebar pack` makes a folder for SD cards and USB sticks: captions are
