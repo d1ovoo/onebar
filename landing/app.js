@@ -1,6 +1,6 @@
 'use strict';
 
-const speed = document.querySelector('#speed');
+const speeds = [...document.querySelectorAll('#speed button')];
 const lesson = document.querySelector('#lesson');
 const saving = document.querySelector('#saving');
 const transferStatus = document.querySelector('#transfer-status');
@@ -14,8 +14,7 @@ const readings = [...document.querySelectorAll('.reading')].map(row => ({
   bar: row.querySelector('.meter span')
 }));
 
-function formatTime(mb, kbps) {
-  const hundredths = Math.round(mb * 800000 / kbps);
+function formatTime(hundredths) {
   const hours = Math.floor(hundredths / 360000);
   const minutes = Math.floor(hundredths / 6000) % 60;
   const seconds = (hundredths % 6000 / 100).toFixed(2).replace(/\.?0+$/, '');
@@ -24,12 +23,12 @@ function formatTime(mb, kbps) {
 
 function updateTransfer(announce) {
   const sizes = measurements.get(lesson.value);
-  const kbps = Number(speed.value);
+  const kbps = Number(speeds.find(button => button.getAttribute('aria-pressed') === 'true')?.value);
   const valid = kbps > 0 && sizes && readings.every(({format}) => Number(sizes[format]) > 0);
   const times = readings.map(({format, size, time, bar}) => {
     const mb = valid ? Number(sizes[format]) : 0;
     size.textContent = valid ? `${sizes[format]} MB` : '—';
-    time.textContent = valid ? formatTime(mb, kbps) : '—';
+    time.textContent = valid ? formatTime(Math.round(mb * 800000 / kbps)) : '—';
     bar.style.width = valid ? `${mb / Number(sizes.original) * 100}%` : '0%';
     return time.textContent;
   });
@@ -41,11 +40,38 @@ function updateTransfer(announce) {
   }
 }
 
-for (const input of [speed, lesson]) {
-  input.disabled = false;
-  input.addEventListener('change', () => updateTransfer(true));
+for (const button of speeds) {
+  button.disabled = false;
+  button.addEventListener('click', () => {
+    selectSpeed(speeds, button);
+    updateTransfer(true);
+  });
 }
+lesson.disabled = false;
+lesson.addEventListener('change', () => updateTransfer(true));
 updateTransfer(false);
+
+function selectSpeed(buttons, selected) {
+  for (const button of buttons) button.setAttribute('aria-pressed', String(button === selected));
+}
+
+const showcaseSpeeds = [...document.querySelectorAll('.stage [data-kbps]')];
+const showcaseTimes = [...document.querySelectorAll('.stage [data-mb]')];
+const showcaseStatus = document.querySelector('#showcase-status');
+
+for (const button of showcaseSpeeds) {
+  button.disabled = false;
+  button.addEventListener('click', () => {
+    selectSpeed(showcaseSpeeds, button);
+    const times = showcaseTimes.map(time => {
+      const seconds = Math.round(Number(time.dataset.mb) * 8000 / Number(button.dataset.kbps));
+      const minutes = Math.floor(seconds / 60);
+      time.textContent = minutes ? `${minutes}m ${seconds % 60}s` : `${seconds}s`;
+      return formatTime(seconds * 100);
+    });
+    showcaseStatus.textContent = `Estimated full downloads: standard video ${times[0]}; onebar ${times[1]}.`;
+  });
+}
 
 const tablist = document.querySelector('.mode-tabs');
 const tabs = [...tablist.querySelectorAll('[role="tab"]')];
@@ -153,77 +179,3 @@ function updateHeroProgress() {
 window.addEventListener('scroll', () => {
   if (motion.matches && scrollFrame === undefined) scrollFrame = requestAnimationFrame(updateHeroProgress);
 }, {passive: true});
-
-const canvas = document.querySelector('.relay-pulse');
-const relay = canvas.parentElement;
-const replay = document.querySelector('.relay-replay');
-const context = canvas.getContext('2d');
-
-if (context) {
-  const duration = 4300;
-  const lanes = [41, 65, 89, 114, 145, 176, 201, 225, 249];
-  let start;
-  let frame;
-  function paint(elapsed) {
-    const width = canvas.width / 1000;
-    const height = canvas.height / 290;
-    context.setTransform(width, 0, 0, height, 0, 0);
-    context.clearRect(0, 0, 1000, 290);
-    const envelope = Math.min(1, elapsed / 420, (duration - elapsed) / 480);
-    const moving = motion.matches && envelope > 0;
-    for (let i = 0; i < 45; i++) {
-      const x = 42 + (i * 137 % 915);
-      const y = 25 + (i * 67 % 237);
-      context.fillStyle = i % 7 === 0 ? '#e4ccff99' : '#b793ff58';
-      context.beginPath();
-      context.arc(x, y, i % 7 === 0 ? 1.8 : .85, 0, Math.PI * 2);
-      context.fill();
-    }
-    if (!moving) return;
-    context.save();
-    context.globalAlpha = envelope;
-    context.shadowColor = '#ac7dff';
-    context.shadowBlur = 10 * width;
-    for (let i = 0; i < 30; i++) {
-      const t = (elapsed / (1400 + i % 4 * 215) + i * .197) % 1;
-      const x = 43 + 485 * t;
-      const y = 145 + (lanes[i % lanes.length] - 145) * (1 - t * t * (3 - 2 * t));
-      context.fillStyle = i % 3 === 0 ? '#f8dcff' : '#c69aff';
-      context.fillRect(x, y, i % 3 === 0 ? 12 : 4, i % 3 === 0 ? 2 : 1.5);
-    }
-    for (let i = 0; i < 4; i++) {
-      const t = (elapsed / 1500 + i * .24) % 1;
-      const x = 535 + 415 * t;
-      context.fillStyle = i === 0 ? '#fff2ff' : '#cf9dff';
-      context.fillRect(x, 144, i === 0 ? 24 : 9, 2.3);
-    }
-    context.restore();
-  }
-
-  function step(now) {
-    frame = undefined;
-    const elapsed = motion.matches ? Math.min(duration, now - start) : duration;
-    paint(elapsed);
-    if (elapsed < duration) frame = requestAnimationFrame(step);
-  }
-
-  function fitCanvas() {
-    const ratio = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.round(canvas.clientWidth * ratio);
-    canvas.height = Math.round(canvas.clientHeight * ratio);
-    paint(frame === undefined ? duration : Math.min(duration, performance.now() - start));
-  }
-
-  function animateRelay() {
-    if (!motion.matches) return;
-    start = performance.now();
-    if (frame === undefined) frame = requestAnimationFrame(step);
-  }
-
-  replay.hidden = false;
-  replay.addEventListener('click', animateRelay);
-  if ('ResizeObserver' in window) new ResizeObserver(fitCanvas).observe(relay);
-  else window.addEventListener('resize', fitCanvas);
-  fitCanvas();
-  animateRelay();
-}
