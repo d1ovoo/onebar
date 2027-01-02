@@ -8,6 +8,8 @@ import bench as B
 from configs import NEW
 from keyplan import change_scores, plan
 
+B.WORK.mkdir(parents=True, exist_ok=True)
+
 FPS = 5
 STORE = B.WORK / "keygap.json"
 have = json.loads(STORE.read_text()) if STORE.exists() else {}
