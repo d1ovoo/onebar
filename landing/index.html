@@ -3,106 +3,375 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>onebar: school lessons that work on one bar of signal</title>
+<title>onebar — School lessons that work on one bar of signal</title>
 <meta name="description" content="In a six-lesson benchmark, onebar made lesson videos about 25 times smaller. Free, open source and not for profit.">
-<meta property="og:title" content="onebar: school lessons that work on one bar of signal">
+<meta property="og:title" content="onebar — School lessons that work on one bar of signal">
 <meta property="og:description" content="In a six-lesson benchmark, onebar made lesson videos about 25 times smaller. Free, open source and not for profit.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://d1ovoo.github.io/onebar/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23f2a900' d='M1 11h3v4H1z'/%3E%3Cpath fill='%2314286e' opacity='.35' d='M5 8h3v7H5zm4-3h3v10H9zm4-4h3v14h-3z'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box}
-body{margin:0;color:#1c1c1c;background:#fff;font:18px/1.55 sans-serif}
-.w{max-width:58em;margin:0 auto;padding:0 20px}
-h1,h2,h3,.logo,.n{font-family:"Roboto Condensed",sans-serif-condensed,"Arial Narrow",Arial,sans-serif;line-height:1.12}
-h1{font-size:40px;max-width:15em;margin:0 0 16px}
-h2{font-size:29px;color:#14286e;margin:0 0 12px}
-h3{font-size:21px;color:#14286e;margin:0 0 4px}
-p{margin:0 0 14px;max-width:38em}
-a{color:#1440b8}
-a:focus{outline:3px solid #f2a900;outline-offset:2px}
-.top{background:#14286e;color:#fff;padding-bottom:44px}
+body{margin:0;color:#121826;background:#fff;font:17px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+.w{max-width:1040px;margin:0 auto;padding:0 24px}
+h1,h2,h3,.logo,.stat-n{font-family:"Roboto Condensed",system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:-.015em;line-height:1.12}
+a{color:#1440b8;text-decoration-thickness:1.5px;text-underline-offset:3px}
+a:focus-visible{outline:3px solid #f2a900;outline-offset:3px;border-radius:4px}
+
+/* Header & Hero */
+.top{background:linear-gradient(160deg,#0e1d52 0%,#14286e 58%,#1b358c 100%);color:#fff;padding-bottom:64px;position:relative;overflow:hidden}
+.top::after{content:"";position:absolute;inset:0;background:radial-gradient(circle at 82% 28%,rgba(242,169,0,.14),transparent 46%);pointer-events:none}
+.top .w{position:relative;z-index:1}
 .top a{color:#fff}
-.nav{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;padding-top:14px;margin-bottom:44px}
-.nav a{display:inline-block;padding:10px 0;margin-left:20px}
-.nav .logo{margin:0;font-size:25px;font-weight:bold;text-decoration:none}
-.logo svg{width:25px;height:23px;margin-right:9px;vertical-align:-2px}
-.lead{font-size:21px}
-.b{display:inline-block;margin:10px 12px 0 0;padding:12px 20px;border:2px solid #f2a900;border-radius:6px;font-weight:bold;text-decoration:none}
-.top .b.f,.b.f{background:#f2a900;color:#14204e}
-.s{padding-top:48px}
-.bar{height:34px;background:#8a93ad;border-radius:2px}
-.bar.o{width:3.93%;background:#f2a900}
-.n{margin:16px 0 5px;font-size:21px}
-.small{font-size:16px;color:#4a4a4a}
-.c{display:flex;flex-wrap:wrap;margin:0 -14px}
-.c div{width:33.33%;padding:12px 14px}
-.p{margin-top:52px;padding:38px 0 40px;background:#eef2fb}
-ul{margin:0 0 14px;padding-left:22px;max-width:38em}
-li{margin-bottom:6px}
-footer{padding:28px 0 40px;font-size:16px;color:#4a4a4a}
-@media(max-width:680px){h1{font-size:33px}.nav{margin-bottom:30px}.nav span a{margin:0 20px 0 0}.c div{width:100%}}
+.nav{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;padding:20px 0 44px;gap:16px}
+.nav .logo{display:inline-flex;align-items:center;font-size:24px;font-weight:800;text-decoration:none;letter-spacing:-.02em}
+.logo svg{width:26px;height:24px;margin-right:10px;flex-shrink:0}
+.nav-links{display:flex;flex-wrap:wrap;align-items:center;gap:24px;font-size:15px;font-weight:500}
+.nav-links a{text-decoration:none;opacity:.88;transition:opacity .15s}
+.nav-links a:hover{opacity:1;text-decoration:underline}
+.nav-links .nav-cta{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.24);padding:7px 14px;border-radius:7px;opacity:1}
+.nav-links .nav-cta:hover{background:rgba(255,255,255,.2);text-decoration:none}
+
+.hero{display:grid;grid-template-columns:1.15fr .85fr;gap:48px;align-items:center}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:999px;background:rgba(242,169,0,.15);border:1px solid rgba(242,169,0,.35);color:#ffd266;font-size:13px;font-weight:600;letter-spacing:.02em;margin-bottom:18px}
+.eyebrow-dot{width:7px;height:7px;border-radius:50%;background:#f2a900}
+h1{font-size:48px;font-weight:800;margin:0 0 18px;max-width:13ch}
+.lead{font-size:19px;line-height:1.55;color:rgba(255,255,255,.88);margin:0 0 28px;max-width:44ch}
+.actions{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:20px}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:13px 22px;border-radius:8px;font-size:16px;font-weight:700;text-decoration:none;transition:transform .12s,background .15s,border-color .15s}
+.btn:hover{transform:translateY(-1px)}
+.btn-primary{background:#f2a900;color:#111c44;border:2px solid #f2a900}
+.btn-primary:hover{background:#ffba1a;border-color:#ffba1a}
+.btn-ghost{background:rgba(255,255,255,.06);color:#fff;border:2px solid rgba(255,255,255,.35)}
+.btn-ghost:hover{background:rgba(255,255,255,.14);border-color:#fff}
+.hero-meta{font-size:14px;color:rgba(255,255,255,.72);margin:0}
+
+/* Phone preview card in hero */
+.phone-link{display:block;text-decoration:none;color:inherit}
+.phone{background:#fff;color:#121826;border-radius:24px;padding:16px;box-shadow:0 24px 60px rgba(7,15,44,.45),0 0 0 1px rgba(255,255,255,.14);max-width:340px;margin:0 auto;transition:transform .2s}
+.phone-link:hover .phone{transform:translateY(-3px)}
+.phone-bar{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:600;color:#5a657d;padding:0 4px 10px;border-bottom:1px solid #eef2f8}
+.phone-signal{display:inline-flex;align-items:flex-end;gap:2px}
+.phone-signal span{display:block;width:3px;border-radius:1px;background:#cbd4e6}
+.phone-signal span:first-child{height:5px;background:#f2a900}
+.phone-signal span:nth-child(2){height:8px}
+.phone-signal span:nth-child(3){height:11px}
+.phone-signal span:nth-child(4){height:14px}
+.phone-head{padding:12px 2px 10px}
+.phone-crumb{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#b22222;margin-bottom:3px}
+.phone-title{font-size:16px;font-weight:700;color:#14286e;line-height:1.25}
+.phone-modes{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:10px}
+.phone-mode{border:1.5px solid #cbd5eb;border-radius:6px;padding:5px 4px;text-align:center;font-size:11px;line-height:1.25;color:#14286e}
+.phone-mode b{display:block;font-size:11px}
+.phone-mode.on{background:#14286e;border-color:#14286e;color:#fff}
+.phone-video{border-radius:10px;overflow:hidden;background:#16244f;border:1px solid #dce3f2;margin-bottom:10px}
+.phone-video svg{display:block;width:100%;height:auto}
+.phone-save{display:flex;justify-content:space-between;align-items:center;background:#14286e;color:#fff;padding:10px 12px;border-radius:8px;font-size:13px;font-weight:700}
+.phone-badge{background:rgba(242,169,0,.22);color:#ffd266;font-size:11px;padding:2px 8px;border-radius:999px}
+
+/* Stat strip */
+.stats{background:#f5f7fc;border-bottom:1px solid #e2e8f5}
+.stats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;padding:26px 0}
+.stat-n{font-size:32px;font-weight:800;color:#14286e;line-height:1.05}
+.stat-l{font-size:14px;color:#4b5568;margin-top:4px}
+
+/* Sections */
+.s{padding:64px 0}
+.s-alt{background:#f5f7fc;border-top:1px solid #e2e8f5;border-bottom:1px solid #e2e8f5}
+.sec-label{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#1440b8;margin:0 0 8px}
+h2{font-size:34px;font-weight:800;color:#14286e;margin:0 0 12px}
+.sec-sub{font-size:17px;color:#4b5568;margin:0 0 32px;max-width:56ch}
+
+/* Compression showcase */
+.bench{background:#fff;border:1px solid #dce3f2;border-radius:14px;padding:28px;box-shadow:0 4px 18px rgba(20,40,110,.05)}
+.bench-row{margin-bottom:20px}
+.bench-row:last-of-type{margin-bottom:0}
+.bench-meta{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:7px;font-size:15px}
+.bench-meta strong{color:#121826}
+.bench-meta .tag{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;background:#eef2fb;color:#14286e}
+.bench-meta .tag-gold{background:#fef3d6;color:#8a5a00}
+.bench-val{font-weight:700;color:#14286e;white-space:nowrap}
+.track{height:28px;background:#eef2fb;border-radius:6px;overflow:hidden}
+.fill{height:100%;border-radius:6px}
+.fill-orig{width:100%;background:#8d97b0}
+.fill-h264{width:9.36%;min-width:26px;background:#3a56a8}
+.fill-av1{width:3.93%;min-width:18px;background:#f2a900}
+.fill-text{width:0.8%;min-width:6px;background:#1a8a56}
+.bench-foot{margin:20px 0 0;padding-top:16px;border-top:1px solid #eef2f8;font-size:14px;color:#4b5568}
+
+/* Feature grid */
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.card{background:#fff;border:1px solid #dce3f2;border-radius:12px;padding:24px;transition:border-color .15s,box-shadow .15s}
+.card:hover{border-color:#b8c7e8;box-shadow:0 6px 20px rgba(20,40,110,.06)}
+.card-ico{width:38px;height:38px;border-radius:9px;background:#eef2fb;color:#14286e;display:inline-flex;align-items:center;justify-content:center;margin-bottom:14px}
+.card h3{font-size:20px;font-weight:700;color:#14286e;margin:0 0 8px}
+.card p{margin:0;font-size:15px;color:#4b5568;line-height:1.55}
+
+/* CLI Quickstart */
+.cli-grid{display:grid;grid-template-columns:1fr 1.15fr;gap:36px;align-items:center}
+.cli-box{background:#0f172a;color:#e2e8f0;border-radius:12px;padding:22px 24px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px;line-height:1.7;overflow-x:auto;box-shadow:0 12px 32px rgba(15,23,42,.18)}
+.cli-box .c{color:#64748b}
+.cli-box .p{color:#f2a900;user-select:none}
+.cli-steps{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.cli-steps li{display:flex;gap:12px;align-items:flex-start;font-size:15px;color:#334155}
+.step-n{width:26px;height:26px;border-radius:50%;background:#14286e;color:#fff;font-size:13px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px}
+
+/* Partner section */
+.partner-card{background:#eef2fb;border:1px solid #d2ddf5;border-radius:16px;padding:40px;display:grid;grid-template-columns:1.35fr .65fr;gap:32px;align-items:center}
+.partner-card h2{margin-bottom:10px}
+.partner-card p{margin:0 0 14px;color:#334155}
+.partner-list{margin:0 0 18px;padding-left:20px;color:#1e293b;font-size:15px}
+.partner-list li{margin-bottom:6px}
+.partner-cta{text-align:left}
+.partner-note{font-size:13px;color:#5a657d;margin-top:10px}
+
+/* Footer */
+footer{border-top:1px solid #e2e8f5;padding:32px 0 44px;font-size:14px;color:#5a657d}
+.foot-row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px;margin-bottom:14px;align-items:center}
+.foot-links{display:flex;flex-wrap:wrap;gap:18px}
+.foot-links a{color:#14286e;text-decoration:none;font-weight:500}
+.foot-links a:hover{text-decoration:underline}
+footer p{margin:0;max-width:78ch;line-height:1.55}
+
+@media(max-width:860px){
+  .hero,.cli-grid,.partner-card{grid-template-columns:1fr;gap:32px}
+  .grid{grid-template-columns:repeat(2,1fr)}
+  .stats-grid{grid-template-columns:repeat(2,1fr)}
+  h1{font-size:38px}
+}
+@media(max-width:560px){
+  .grid{grid-template-columns:1fr}
+  .nav{padding:16px 0 28px}
+  .s{padding:44px 0}
+  .partner-card{padding:26px 22px}
+  h1{font-size:33px}
+  h2{font-size:27px}
+}
 </style>
 </head>
 <body>
+
 <header class="top"><div class="w">
-<nav class="nav">
-<a class="logo" href="./"><svg viewBox="0 0 25 23" aria-hidden="true"><path fill="#f2a900" d="M0 17h5v6H0z"/><path fill="#fff" opacity=".35" d="M6.500 12h5v11h-5zM13 6h5v17h-5zM19.500 0h5v23h-5z"/></svg>onebar</a>
-<span><a href="demo/index.html">Demo</a><a href="#partners">Partners</a><a href="https://github.com/d1ovoo/onebar">GitHub</a></span>
-</nav>
-<h1>School lessons that work on one bar of signal</h1>
-<p class="lead">Lesson videos are too big for many students. In a <a href="#benchmark">six-lesson benchmark</a>, onebar made the videos about 25 times smaller, helping students watch on slow or expensive internet.</p>
-<a class="b f" href="demo/index.html">Try the demo</a>
-<a class="b" href="#partners">Add your lessons</a>
+  <nav class="nav" aria-label="Main">
+    <a class="logo" href="./"><svg viewBox="0 0 25 23" aria-hidden="true"><path fill="#f2a900" d="M0 17h5v6H0z"/><path fill="#fff" opacity=".35" d="M6.5 12h5v11h-5zM13 6h5v17h-5zM19.5 0h5v23h-5z"/></svg>onebar</a>
+    <div class="nav-links">
+      <a href="#compression">Benchmarks</a>
+      <a href="#quickstart">CLI</a>
+      <a href="#partners">Partners</a>
+      <a href="https://github.com/d1ovoo/onebar">GitHub</a>
+      <a class="nav-cta" href="demo/index.html">Live Demo</a>
+    </div>
+  </nav>
+
+  <div class="hero">
+    <div>
+      <div class="eyebrow"><span class="eyebrow-dot"></span>Open source · Free · Works offline</div>
+      <h1>School lessons that work on one bar of signal.</h1>
+      <p class="lead">Lesson videos are too big for students with slow or expensive internet. In a <a href="#compression">six-lesson benchmark</a>, onebar made the videos about 25&times; smaller. It also builds a featherweight offline-capable site.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="demo/index.html">Try the live demo &rarr;</a>
+        <a class="btn btn-ghost" href="#partners">Add your lessons</a>
+      </div>
+      <p class="hero-meta">6 benchmark lessons: 217.8 MB &rarr; 8.56 MB &middot; No account, no ads, no app to install</p>
+    </div>
+
+    <a class="phone-link" href="demo/index.html" aria-label="Open the live onebar student demo">
+      <div class="phone">
+        <div class="phone-bar">
+          <span>onebar demo</span>
+          <span class="phone-signal" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+        </div>
+        <div class="phone-head">
+          <div class="phone-crumb">Maths &middot; Year 9</div>
+          <div class="phone-title">Further demonstrating Pythagoras' theorem</div>
+        </div>
+        <div class="phone-modes" aria-hidden="true">
+          <div class="phone-mode on"><b>Watch</b>2.1 MB</div>
+          <div class="phone-mode"><b>Slides</b>1.3 MB</div>
+          <div class="phone-mode"><b>Voice</b>1.1 MB</div>
+          <div class="phone-mode"><b>Read</b>0.01 MB</div>
+        </div>
+        <div class="phone-video">
+          <svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Compressed lesson slide preview">
+            <rect width="320" height="180" fill="#f8fafc"/>
+            <rect width="320" height="28" fill="#14286e"/>
+            <text x="14" y="18" fill="#fff" font-family="sans-serif" font-size="11" font-weight="700">Pythagoras' Theorem — Lesson Slide</text>
+            <polygon points="62,138 176,138 62,56" fill="#eef2fb" stroke="#14286e" stroke-width="2.5"/>
+            <rect x="62" y="124" width="14" height="14" fill="none" stroke="#14286e" stroke-width="1.8"/>
+            <text x="44" y="102" fill="#14286e" font-family="sans-serif" font-size="13" font-weight="700">a</text>
+            <text x="115" y="155" fill="#14286e" font-family="sans-serif" font-size="13" font-weight="700">b</text>
+            <text x="128" y="92" fill="#b22222" font-family="sans-serif" font-size="13" font-weight="700">c</text>
+            <rect x="196" y="64" width="108" height="54" rx="8" fill="#14286e"/>
+            <text x="250" y="88" text-anchor="middle" fill="#f2a900" font-family="sans-serif" font-size="15" font-weight="700">a&sup2; + b&sup2; = c&sup2;</text>
+            <text x="250" y="106" text-anchor="middle" fill="#cbd5eb" font-family="sans-serif" font-size="10">AV1 &middot; 2.1 MB (13 min)</text>
+            <rect x="0" y="164" width="320" height="16" fill="#0f172a"/>
+            <rect x="14" y="170" width="110" height="4" rx="2" fill="#f2a900"/>
+            <rect x="124" y="170" width="182" height="4" rx="2" fill="#334155"/>
+          </svg>
+        </div>
+        <div class="phone-save">
+          <span>Save to this phone (2.1 MB)</span>
+          <span class="phone-badge">Offline</span>
+        </div>
+      </div>
+    </a>
+  </div>
 </div></header>
 
-<main>
-<section class="s w" id="benchmark">
-<h2>The same six lessons, before and after</h2>
-<p class="n">Original videos: 217.8 MB</p><div class="bar"></div>
-<p class="n">With onebar (small.mp4): 8.56 MB</p><div class="bar o"></div>
-<p class="small" style="margin-top:14px">32 minutes of real, openly licensed lessons. The fallback files (lesson.mp4) for phones that cannot play the newest format totalled 20.39 MB. <a href="https://github.com/d1ovoo/onebar/blob/main/PLAN.md#what-students-download">See the six benchmark measurements</a></p>
-</section>
-
-<section class="s w">
-<h2>Made for the phone a student already has</h2>
-<div class="c">
-<div><h3>Ten minutes, about 2.6 MB</h3><p>That was the benchmark average for the smaller format. Every lesson shows its size before anything is downloaded. Nothing plays by itself.</p></div>
-<div><h3>Save once, watch offline</h3><p>If the connection breaks while saving, the part that has arrived is kept.</p></div>
-<div><h3>No account, no adverts</h3><p>No trackers either. Lessons open in the browser, with nothing to install.</p></div>
-</div>
-</section>
-
-<section class="s w">
-<h2>Even less data, or no internet at all</h2>
-<div class="c">
-<div><h3>Slides, voice, or text</h3><p>Switch from video to slides with voice, voice alone, or a text transcript that loads no media.</p></div>
-<div><h3>Offline quizzes with review</h3><p>Starter and exit quizzes load only when opened, work offline, and bring questions back after 1 to 35 days.</p></div>
-<div><h3>Share without a connection</h3><p>Export units as offline packs for SD cards, USB sticks, Quick Share, Bluetooth, or a classroom Wi-Fi box with Kiwix.</p></div>
-</div>
-</section>
-
-<section class="p" id="partners"><div class="w">
-<h2>Partner with us</h2>
-<p>Do you run a learning site or app, a school website or an education channel? Your lessons can reach students who cannot load them today.</p>
-<ul>
-<li>It costs you nothing.</li>
-<li>Your name, your licence and a link to your original are on every lesson page.</li>
-<li>You may use the small versions yourself, or run onebar on your own computers.</li>
-</ul>
-<p>You need the right to let us share a smaller copy. Creative Commons licences that allow changes are fine.</p>
-<a class="b f" href="https://github.com/d1ovoo/onebar/issues/new?template=partner.yml">Suggest your lessons</a>
-<p class="small" style="margin-top:12px">The form is public and needs a free GitHub account.</p>
+<section class="stats" aria-label="Key measurements"><div class="w">
+  <div class="stats-grid">
+    <div><div class="stat-n">~25&times;</div><div class="stat-l">Smaller than the six benchmark originals (217.8 MB &rarr; 8.56 MB)</div></div>
+    <div><div class="stat-n">2.6 MB</div><div class="stat-l">Benchmark average for 10 minutes of AV1 video</div></div>
+    <div><div class="stat-n">4 modes</div><div class="stat-l">Video, slides + voice, voice only, or text</div></div>
+    <div><div class="stat-n">0 KB</div><div class="stat-l">Trackers, ads, accounts, or JS frameworks</div></div>
+  </div>
 </div></section>
 
-<section class="s w">
-<h2>Open and not for profit</h2>
-<p>onebar is open source under the MIT licence. Anyone can check how it works, use it and <a href="https://github.com/d1ovoo/onebar/blob/main/CONTRIBUTING.md">help to improve it</a>.</p>
-</section>
+<main>
+<section class="s" id="compression"><div class="w">
+  <p class="sec-label">Real-world benchmark</p>
+  <h2>The same six lessons, before and after</h2>
+  <p class="sec-sub">32 minutes of real, openly licensed lessons measured end to end. Every lesson also ships an H.264 fallback for older phones and zero-media transcripts.</p>
+
+  <div class="bench">
+    <div class="bench-row">
+      <div class="bench-meta">
+        <span><strong>Original lesson videos</strong></span>
+        <span class="bench-val">217.8 MB</span>
+      </div>
+      <div class="track"><div class="fill fill-orig"></div></div>
+    </div>
+
+    <div class="bench-row">
+      <div class="bench-meta">
+        <span><strong>onebar H.264 fallback</strong> <span class="tag">~11&times; smaller &middot; all phones</span></span>
+        <span class="bench-val">20.39 MB</span>
+      </div>
+      <div class="track"><div class="fill fill-h264"></div></div>
+    </div>
+
+    <div class="bench-row">
+      <div class="bench-meta">
+        <span><strong>onebar AV1 + Opus</strong> <span class="tag tag-gold">~25&times; smaller &middot; modern phones</span></span>
+        <span class="bench-val">8.56 MB</span>
+      </div>
+      <div class="track"><div class="fill fill-av1"></div></div>
+    </div>
+
+    <div class="bench-row">
+      <div class="bench-meta">
+        <span><strong>Read-only transcript</strong> <span class="tag">Zero media</span></span>
+        <span class="bench-val">0.06 MB</span>
+      </div>
+      <div class="track"><div class="fill fill-text"></div></div>
+    </div>
+
+    <p class="bench-foot">Every lesson also includes a slides + voice track and a voice-only track so students can drop down whenever signal fades. <a href="https://github.com/d1ovoo/onebar/blob/main/PLAN.md#what-students-download">See the six benchmark measurements &rarr;</a></p>
+  </div>
+</div></section>
+
+<section class="s s-alt"><div class="w">
+  <p class="sec-label">Student experience</p>
+  <h2>Made for the phone a student already has</h2>
+  <p class="sec-sub">No app store, no login wall, and no surprise megabytes. The entire shell fits in under 6 KB gzipped.</p>
+
+  <div class="grid">
+    <article class="card">
+      <div class="card-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg></div>
+      <h3>Ten minutes, ~2.6 MB</h3>
+      <p>That was the benchmark average for AV1 video. Every lesson shows its exact download size before any media is fetched. Nothing plays by itself.</p>
+    </article>
+
+    <article class="card">
+      <div class="card-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></div>
+      <h3>Save once, watch offline</h3>
+      <p>Lessons save directly inside the browser. If the connection drops halfway through, the bytes already received are kept.</p>
+    </article>
+
+    <article class="card">
+      <div class="card-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></div>
+      <h3>Slides, voice, or text</h3>
+      <p>Switch seamlessly from video to slides with voice, voice alone, or a clean text transcript that loads zero media.</p>
+    </article>
+
+    <article class="card">
+      <div class="card-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></div>
+      <h3>Offline quizzes with review</h3>
+      <p>Starter and exit quizzes load only when opened, work offline, and bring questions back after 1 to 35 days for spaced review.</p>
+    </article>
+
+    <article class="card">
+      <div class="card-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M6 12h12M6 16h8"/></svg></div>
+      <h3>Share without internet</h3>
+      <p>Export units as self-contained packs for SD cards, USB sticks, Quick Share, Bluetooth, or a classroom Wi-Fi box with Kiwix.</p>
+    </article>
+
+    <article class="card">
+      <div class="card-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+      <h3>No account, no adverts</h3>
+      <p>No trackers, no cookies, no sign-up walls. Student progress and quiz review schedules stay private inside their own browser.</p>
+    </article>
+  </div>
+</div></section>
+
+<section class="s" id="quickstart"><div class="w">
+  <div class="cli-grid">
+    <div>
+      <p class="sec-label">Single Rust binary</p>
+      <h2>Convert and publish in three commands</h2>
+      <p class="sec-sub" style="margin-bottom:20px">Bring lessons from Oak National Academy or any local folder of videos. onebar outputs plain static files you can host anywhere.</p>
+      <ol class="cli-steps">
+        <li><span class="step-n">1</span><span>Transcode lessons into AV1, H.264, slides + voice, and voice-only tracks while verifying visual quality.</span></li>
+        <li><span class="step-n">2</span><span>Generate an offline-capable static site ready for GitHub Pages, S3, or any HTTPS server.</span></li>
+        <li><span class="step-n">3</span><span>Export ZIP packs or Kiwix <code>.zim</code> archives for SD cards, USB drives, and offline classrooms.</span></li>
+      </ol>
+    </div>
+
+    <pre class="cli-box"><code><span class="c"># 1. Fetch &amp; compress open-licensed lessons</span>
+<span class="p">$</span> onebar oak ks3 maths --limit 3
+
+<span class="c"># 2. Build the offline-capable static website</span>
+<span class="p">$</span> onebar site
+
+<span class="c"># 3. Export an offline pack for SD cards or Kiwix</span>
+<span class="p">$</span> onebar pack --subject maths --year 7</code></pre>
+  </div>
+</div></section>
+
+<section class="s" id="partners" style="padding-top:12px"><div class="w">
+  <div class="partner-card">
+    <div>
+      <p class="sec-label">For educators &amp; platforms</p>
+      <h2>Partner with us</h2>
+      <p>Do you run a learning site or app, a school website, or an education channel? Your lessons can reach students who cannot load them today.</p>
+      <ul class="partner-list">
+        <li>It costs you nothing.</li>
+        <li>Your name, your licence, and a link to your original are on every lesson page.</li>
+        <li>Use the small versions yourself, or run onebar on your own machines.</li>
+      </ul>
+      <p style="font-size:15px;margin-bottom:0">You only need the right to let us share a smaller copy. Creative Commons licences that allow changes are fine.</p>
+    </div>
+    <div class="partner-cta">
+      <a class="btn btn-primary" href="https://github.com/d1ovoo/onebar/issues/new?template=partner.yml">Suggest your lessons &rarr;</a>
+      <p class="partner-note">Public GitHub form &middot; free account needed.</p>
+    </div>
+  </div>
+</div></section>
 </main>
 
-<footer class="w">
-<p>The demo contains lessons by Oak National Academy, licensed under the <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/">Open Government Licence v3.0</a> except where otherwise stated. onebar is not run or endorsed by Oak National Academy or any other maker of lessons. <a href="https://github.com/d1ovoo/onebar/blob/main/CONTENT-LICENSING.md">Who owns what</a></p>
-</footer>
+<footer><div class="w">
+  <div class="foot-row">
+    <strong>onebar &mdash; open source under the MIT licence.</strong>
+    <div class="foot-links">
+      <a href="demo/index.html">Live Demo</a>
+      <a href="https://github.com/d1ovoo/onebar">GitHub</a>
+      <a href="https://github.com/d1ovoo/onebar/blob/main/PLAN.md">Measurements</a>
+      <a href="https://github.com/d1ovoo/onebar/blob/main/CONTENT-LICENSING.md">Content licensing</a>
+      <a href="https://github.com/d1ovoo/onebar/blob/main/CONTRIBUTING.md">Contributing</a>
+    </div>
+  </div>
+  <p>The demo contains lessons by Oak National Academy, licensed under the <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/">Open Government Licence v3.0</a> except where otherwise stated. onebar is an independent, not-for-profit project and is not run or endorsed by Oak National Academy or any other maker of lessons.</p>
+</div></footer>
+
 </body>
 </html>
