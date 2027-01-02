@@ -17,14 +17,14 @@
 <br>
 
 <a href="https://d1ovoo.github.io/onebar/demo/">
-  <img src="docs/assets/hero-showcase.png" alt="onebar shrinks six real lesson videos from 218 MB to 8.6 MB and builds an offline-capable student site" width="100%">
+  <img src="docs/assets/hero-showcase.png" alt="onebar's six-lesson benchmark: 217.8 MB of video compressed to 8.56 MB for an offline-capable student site" width="100%">
 </a>
 
 </div>
 
 ---
 
-Lesson videos are often too large for students whose internet is slow or paid for by the megabyte. **onebar** compresses openly licensed lesson videos by **~25&times;** and builds a featherweight static website (under 6 KB gzipped) where students can save lessons and quizzes to watch offline. It is free, open source, and not for profit.
+Lesson videos are often too large for students whose internet is slow or paid for by the megabyte. In the [six-lesson benchmark](PLAN.md#what-students-download), **onebar** made the videos **about 25&times; smaller** with `small.mp4`. It also builds a featherweight static website (under 6 KB gzipped) where students can save lessons and quizzes to watch offline. It is free, open source, and not for profit.
 
 ## See it in action
 
@@ -43,13 +43,13 @@ Lesson videos are often too large for students whose internet is slow or paid fo
 
 ## Compression results
 
-Six real, openly licensed lessons (32 minutes total):
+Six real, openly licensed lessons (32 minutes total). The video totals come from the [benchmark in PLAN.md](PLAN.md#what-students-download):
 
 | Format | Total size | Reduction | Plays on |
 |---|---:|---:|---|
-| Original lesson videos | 218.0 MB | 1&times; | &mdash; |
-| `lesson.mp4` (H.264 + AAC) | 20.0 MB | **11&times;** | Every phone and browser |
-| `small.mp4` (AV1 + Opus) | **8.6 MB** | **25&times;** | Modern phones (~2.6 MB per 10 min) |
+| Original lesson videos | 217.8 MB | 1&times; | &mdash; |
+| `lesson.mp4` (H.264 + AAC) | 20.39 MB | **~11&times;** | Every phone and browser (~6.3 MB per 10 min) |
+| `small.mp4` (AV1 + Opus) | **8.56 MB** | **~25&times;** | Modern phones (~2.6 MB per 10 min) |
 | Read-only transcript | 0.06 MB | **3,600&times;** | Any browser, zero media loaded |
 
 Every lesson with audio also gets `slides-small.mp4` (voice + crisp slide stills, never early and at most 2 s late) and `sound-small.mp4` / `sound.mp4` (voice alone). See [PLAN.md](PLAN.md#what-students-download) and [bench/README.md](bench/README.md) for every measurement and quality score (SSIMULACRA2 / VMAF NEG).
@@ -60,14 +60,32 @@ Every lesson with audio also gets `slides-small.mp4` (voice + crisp slide stills
 
 - [Rust](https://rustup.rs) 1.89 or newer
 - [FFmpeg](https://ffmpeg.org) (`ffmpeg` and `ffprobe` on `PATH`) with `libx264`, `libsvtav1`, `libopus`, and `libwebp`:
-  - **Ubuntu / Debian:** `sudo apt install ffmpeg`
+  - **Linux:** use the [CI build](CONTRIBUTING.md#build-and-test); see the Ubuntu 22.04 steps below.
   - **macOS:** `brew install ffmpeg-full` and put `$(brew --prefix ffmpeg-full)/bin` first on `PATH`
   - **Windows:** `winget install Gyan.FFmpeg`
+
+### Ubuntu 22.04 (x86-64)
+
+Ubuntu 22.04's `apt install ffmpeg` does not support `-svtav1-params`. Use the same FFmpeg build as CI instead:
+
+```sh
+sudo apt update
+sudo apt install -y build-essential ca-certificates curl xz-utils
+archive=$(mktemp)
+curl -fL https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz -o "$archive"
+mkdir -p "$HOME/.local/onebar-ffmpeg"
+tar -xJf "$archive" -C "$HOME/.local/onebar-ffmpeg" --strip-components=1
+rm "$archive"
+export PATH="$HOME/.local/onebar-ffmpeg/bin:$PATH"
+```
+
+Keep that `PATH` setting in any shell where you run onebar.
 
 ### Build and run
 
 ```bash
 cargo build --release
+export PATH="$PWD/target/release:$PATH"
 
 # 1. Fetch and compress lessons from Oak National Academy (needs OAK_API_KEY)
 onebar oak ks3 maths --limit 3
