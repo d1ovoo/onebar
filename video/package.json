@@ -6,10 +6,9 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "studio": "remotion studio",
-    "capture": "node scripts/capture-demo.mjs",
     "audio": "python3 scripts/generate-audio.py",
-    "render:wide": "remotion render OnebarShowcase16x9 out/onebar-showcase-16x9.mp4 --codec=h264 --pixel-format=yuv420p",
-    "render:vertical": "remotion render OnebarShowcase9x16 out/onebar-showcase-9x16.mp4 --codec=h264 --pixel-format=yuv420p"
+    "render:wide": "remotion render OnebarShowcase16x9 out/onebar-showcase-16x9.mp4 --codec=h264 --pixel-format=yuv420p --crf=18",
+    "render:vertical": "remotion render OnebarShowcase9x16 out/onebar-showcase-9x16.mp4 --codec=h264 --pixel-format=yuv420p --crf=18"
   },
   "dependencies": {
     "@remotion/cli": "4.0.553",

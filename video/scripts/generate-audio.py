@@ -9,8 +9,8 @@ from tempfile import TemporaryDirectory
 
 RATE = 48000
 DURATION = 35
-BEATS = (0, 4.5, 13, 20, 29.5)
-TAPS = (7, 9.5, 12, 16.2, 17.2, 21.5, 24.5, 25.5, 27.9)
+BEATS = (0, 6, 13.5, 22.5, 29.5)
+TAPS = (14.4, 16.5, 18.8, 23.8, 25.0, 26.3)
 PUBLIC = Path(__file__).resolve().parents[1] / "public"
 
 
@@ -38,10 +38,10 @@ def synthesize(path):
             note(bar * 3.2 + 0.2 + i * 0.23, 3.2, freq, 0.038 - i * 0.006, 1.05, i * 0.38 - 0.32, "string")
         for delta in (0, 1.6):
             at = bar * 3.2 + delta
-            if not 19.8 <= at <= 21.8:
+            if not 22.1 <= at <= 23.6:
                 note(at, 0.9, chord[0] / 2, 0.062, 4.0, 0, "pulse")
     for i, at in enumerate(BEATS):
-        note(at, 1.15, 73.42 if at == 20 else 110 * (1 + (i % 3) / 6), 0.072, 2.9, 0, "pulse")
+        note(at, 1.15, 73.42 if at == 22.5 else 110 * (1 + (i % 3) / 6), 0.072, 2.9, 0, "pulse")
     for i, at in enumerate(TAPS):
         note(at, 0.14, 215 + (i % 3) * 32, 0.041, 28, (i % 3 - 1) * 0.16, "tap")
 
