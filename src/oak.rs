@@ -20,6 +20,7 @@
 
 mod bulk;
 
+use crate::colours::Rgb;
 use crate::media;
 use crate::quiz::{Answer, Choice, Image, Mistake, Question, Quiz};
 use crate::source::{Entry, Lesson, Source};
@@ -552,9 +553,9 @@ impl Source for Oak {
         "oak"
     }
 
-    fn colour_matrix(&self) -> Option<&'static str> {
-        // Oak videos use BT.601 even when their labels say otherwise.
-        Some("bt601")
+    fn brand_colours(&self) -> Option<&'static [Rgb]> {
+        // Teal and mint. Most videos have no label, and a label can be wrong.
+        Some(&[[0x03, 0x7B, 0x7D], [0xBE, 0xF2, 0xBD]])
     }
 
     fn list(&self) -> Result<Vec<Entry>> {

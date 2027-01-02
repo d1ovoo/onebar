@@ -1,6 +1,7 @@
 //! Where lessons come from. Every source hands over the same description of a lesson, and every
 //! lesson passes the same licence check before anything is downloaded.
 
+use crate::colours::Rgb;
 use crate::quiz::Quiz;
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -47,8 +48,9 @@ pub struct Entry {
 
 pub trait Source: Sync {
     fn name(&self) -> &str;
-    /// The colour standard of this source's videos, when their own labels cannot be trusted.
-    fn colour_matrix(&self) -> Option<&'static str> {
+    /// Colours that the slides of this source usually have. They show how a video really stores its colours,
+    /// for a source whose labels cannot be trusted.
+    fn brand_colours(&self) -> Option<&'static [Rgb]> {
         None
     }
     fn list(&self) -> Result<Vec<Entry>>;

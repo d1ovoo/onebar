@@ -5,7 +5,9 @@
 //! A run can be stopped at any time and started again. Lessons that fail are written to
 //! `failures.jsonl` and tried again in the next run; the others go on.
 
+use crate::colours;
 use crate::listen::{self, Listen};
+use crate::media;
 use crate::produce::{produce, Settings, VideoFile};
 use crate::quiz::{self, Quiz, QUIZ};
 use crate::source::{check_licence, Entry, Lesson, Source};
@@ -334,8 +336,16 @@ fn one(
     let result = (|| {
         let original = work.join("original");
         source.video(entry, &original)?;
-        let (files, duration_s) = produce(&original, &part, &lesson, settings, source.colour_matrix())?;
-        let listen = listen::make(&original, &part, &files, source.colour_matrix())?;
+        let matrix = match source.brand_colours() {
+            Some(brand) => {
+                let choice = colours::detect(&original, &media::probe(&original)?, brand)?;
+                println!("{}: colours read as {}, {}", entry.id, choice.matrix.unwrap_or("labelled"), choice.why);
+                choice.matrix
+            }
+            None => None,
+        };
+        let (files, duration_s) = produce(&original, &part, &lesson, settings, matrix)?;
+        let listen = listen::make(&original, &part, &files, matrix)?;
         let captions = source.captions(entry)?;
         if let Some(text) = &captions {
             fs::write(part.join(CAPTIONS), text)?;
