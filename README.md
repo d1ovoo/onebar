@@ -1,10 +1,6 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/logo-light.svg">
-  <img alt="onebar" src="docs/assets/logo-light.svg" width="280">
-</picture>
+# onebar
 
 **School lessons that work on one bar of signal.**
 
@@ -13,12 +9,6 @@
 [![CI](https://github.com/d1ovoo/onebar/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/d1ovoo/onebar/actions/workflows/ci.yml)
 [![Website](https://github.com/d1ovoo/onebar/actions/workflows/pages.yml/badge.svg?branch=main)](https://d1ovoo.github.io/onebar/)
 [![Code licence: MIT](https://img.shields.io/badge/code%20licence-MIT-14286e)](LICENSE)
-
-<br>
-
-<a href="https://d1ovoo.github.io/onebar/demo/">
-  <img src="docs/assets/hero-showcase.png" alt="onebar shrinks six real lesson videos from 218 MB to 8.6 MB and builds an offline-capable student site" width="100%">
-</a>
 
 </div>
 
@@ -29,12 +19,6 @@ Lesson videos are often too large for students whose internet is slow or paid fo
 ## See it in action
 
 **[Try the live student demo &rarr;](https://d1ovoo.github.io/onebar/demo/)**
-
-<p align="center">
-  <a href="https://d1ovoo.github.io/onebar/demo/">
-    <img src="docs/assets/demo-walkthrough.png" alt="Live demo screenshots: Subject library, Lesson player with four data modes, and Offline spaced-review quiz" width="100%">
-  </a>
-</p>
 
 - **Shows the exact size first** &mdash; nothing autoplays or downloads until the student taps it.
 - **Four ways to study** &mdash; switch between Video (`small.mp4`), Slides + voice, Voice only, or a zero-media text transcript.
