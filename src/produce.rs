@@ -19,8 +19,9 @@ pub const SMALL: &str = "small.mp4";
 /// * `scm`: treat every lesson as a screen recording. SVT-AV1 does not notice that slides are one, and filmed
 ///   lessons do not get worse.
 /// * `variance-boost`: more bytes where contrast is low. Without it, faint lines such as graph paper disappear.
+/// * `fast-decode`: a third less work for a phone, so jumps in the video are shorter, for 2% larger pictures.
 pub(crate) const SVT: [&str; 2] =
-    ["-svtav1-params", "scm=1:enable-variance-boost=1:variance-boost-strength=2:variance-boost-curve=2"];
+    ["-svtav1-params", "scm=1:enable-variance-boost=1:variance-boost-strength=2:variance-boost-curve=2:fast-decode=2"];
 
 /// * `chroma-qp-offset`: better colour. Strong compression makes coloured letters patchy otherwise.
 /// * `aq-strength`, `psy-rd`: weaker tricks to make films look sharper. Quite without them faint lines disappear.
