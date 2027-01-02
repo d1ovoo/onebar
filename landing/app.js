@@ -102,13 +102,128 @@ for (const button of document.querySelectorAll('.commands button')) {
   });
 }
 
-if ('IntersectionObserver' in window && matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+const motion = matchMedia('(prefers-reduced-motion: no-preference)');
+const hero = document.querySelector('.hero');
+const counterStates = [...document.querySelectorAll('[data-count]')].map(element => ({
+  element, value: Number(element.dataset.count), final: element.textContent,
+  places: (element.dataset.count.split('.')[1] || '').length
+}));
+
+function countUp(state) {
+  if (!motion.matches) return;
+  const start = performance.now();
+  function tick(now) {
+    const progress = Math.min(1, (now - start) / 950);
+    if (!motion.matches || progress === 1) {
+      state.element.textContent = state.final;
+      return;
+    }
+    state.element.textContent = (state.value * (1 - (1 - progress) ** 3)).toFixed(state.places);
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+}
+
+if ('IntersectionObserver' in window) {
   const observer = new IntersectionObserver(entries => {
     for (const entry of entries) {
       if (!entry.isIntersecting) continue;
-      entry.target.classList.add('revealed');
+      if (motion.matches) {
+        if (entry.target.hasAttribute('data-reveal')) entry.target.classList.add('revealed');
+        const state = counterStates.find(counter => counter.element === entry.target);
+        if (state) countUp(state);
+      }
       observer.unobserve(entry.target);
     }
   }, {threshold: 0.2});
   document.querySelectorAll('[data-reveal]').forEach(section => observer.observe(section));
+  counterStates.forEach(({element}) => observer.observe(element));
+}
+
+let scrollFrame;
+function updateHeroProgress() {
+  scrollFrame = undefined;
+  if (!motion.matches) return;
+  const bounds = hero.getBoundingClientRect();
+  if (bounds.bottom <= 0) return;
+  const progress = Math.max(0, Math.min(1, -bounds.top / bounds.height));
+  hero.style.setProperty('--p', progress.toFixed(3));
+}
+
+window.addEventListener('scroll', () => {
+  if (motion.matches && scrollFrame === undefined) scrollFrame = requestAnimationFrame(updateHeroProgress);
+}, {passive: true});
+
+const canvas = document.querySelector('.relay-pulse');
+const relay = canvas.parentElement;
+const replay = document.querySelector('.relay-replay');
+const context = canvas.getContext('2d');
+
+if (context) {
+  const duration = 4300;
+  const lanes = [41, 65, 89, 114, 145, 176, 201, 225, 249];
+  let start;
+  let frame;
+  function paint(elapsed) {
+    const width = canvas.width / 1000;
+    const height = canvas.height / 290;
+    context.setTransform(width, 0, 0, height, 0, 0);
+    context.clearRect(0, 0, 1000, 290);
+    const envelope = Math.min(1, elapsed / 420, (duration - elapsed) / 480);
+    const moving = motion.matches && envelope > 0;
+    for (let i = 0; i < 45; i++) {
+      const x = 42 + (i * 137 % 915);
+      const y = 25 + (i * 67 % 237);
+      context.fillStyle = i % 7 === 0 ? '#e4ccff99' : '#b793ff58';
+      context.beginPath();
+      context.arc(x, y, i % 7 === 0 ? 1.8 : .85, 0, Math.PI * 2);
+      context.fill();
+    }
+    if (!moving) return;
+    context.save();
+    context.globalAlpha = envelope;
+    context.shadowColor = '#ac7dff';
+    context.shadowBlur = 10 * width;
+    for (let i = 0; i < 30; i++) {
+      const t = (elapsed / (1400 + i % 4 * 215) + i * .197) % 1;
+      const x = 43 + 485 * t;
+      const y = 145 + (lanes[i % lanes.length] - 145) * (1 - t * t * (3 - 2 * t));
+      context.fillStyle = i % 3 === 0 ? '#f8dcff' : '#c69aff';
+      context.fillRect(x, y, i % 3 === 0 ? 12 : 4, i % 3 === 0 ? 2 : 1.5);
+    }
+    for (let i = 0; i < 4; i++) {
+      const t = (elapsed / 1500 + i * .24) % 1;
+      const x = 535 + 415 * t;
+      context.fillStyle = i === 0 ? '#fff2ff' : '#cf9dff';
+      context.fillRect(x, 144, i === 0 ? 24 : 9, 2.3);
+    }
+    context.restore();
+  }
+
+  function step(now) {
+    frame = undefined;
+    const elapsed = motion.matches ? Math.min(duration, now - start) : duration;
+    paint(elapsed);
+    if (elapsed < duration) frame = requestAnimationFrame(step);
+  }
+
+  function fitCanvas() {
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(canvas.clientWidth * ratio);
+    canvas.height = Math.round(canvas.clientHeight * ratio);
+    paint(frame === undefined ? duration : Math.min(duration, performance.now() - start));
+  }
+
+  function animateRelay() {
+    if (!motion.matches) return;
+    start = performance.now();
+    if (frame === undefined) frame = requestAnimationFrame(step);
+  }
+
+  replay.hidden = false;
+  replay.addEventListener('click', animateRelay);
+  if ('ResizeObserver' in window) new ResizeObserver(fitCanvas).observe(relay);
+  else window.addEventListener('resize', fitCanvas);
+  fitCanvas();
+  animateRelay();
 }
