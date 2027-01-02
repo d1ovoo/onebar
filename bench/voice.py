@@ -55,6 +55,8 @@ def signal_job(a):
         ff("-i", ref, *(["-af", cfg["af"]] if cfg.get("af") else []), *cfg["args"], enc)
     pk = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "packet=size", "-of", "csv=p=0", str(enc)], capture_output=True, text=True).stdout.split()
     pk = [int(x.strip(",")) for x in pk if x.strip(",")]
+    if enc.with_suffix(".sizes").exists():
+        pk = json.loads(enc.with_suffix(".sizes").read_text())
     if "nominal_kbps" in cfg:
         pk = [cfg["nominal_kbps"] * 125 * clip["seconds"] / (cfg["packets_min"] * clip["seconds"] / 60)] * round(cfg["packets_min"] * clip["seconds"] / 60)
     dec = WORK / "dec" / f"{key}.wav"; dec.parent.mkdir(parents=True, exist_ok=True)

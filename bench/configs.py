@@ -159,3 +159,29 @@ svt("new_small_p0", 0, "scm=1:enable-variance-boost=1:variance-boost-strength=2:
 # The best of the last round on top of the settings in use (preset 5 to save time).
 options("scm1_vb2_c2_", 5, {k: "scm=1:enable-variance-boost=1:variance-boost-strength=2:variance-boost-curve=2:" + v for k, v in
                             {"lum10": "luminance-qp-bias=10", "lum25": "luminance-qp-bias=25", "dlf2": "enable-dlf=2"}.items()})
+
+# ---- Oak lessons (sets oak_tune and oak_hold) --------------------------------------------------
+# Real use is at 57 to 63, so these measure around there.
+NEW = "scm=1:enable-variance-boost=1:variance-boost-strength=2:variance-boost-curve=2"
+OAKQ = (50, 57, 63)
+svt("oak_now", 1, NEW, g=LONG, q=OAKQ)
+for p in (0, 2, 3, 4):
+    svt(f"oak_p{p}", p, NEW, g=LONG, q=OAKQ)
+svt("oak_10bit", 1, NEW, g=LONG, q=OAKQ, pix="yuv420p10le")
+options("oak_", 1, {
+    "tune5": NEW + ":tune=5", "tune0": NEW + ":tune=0", "acbias1": NEW + ":ac-bias=1.0", "novb": "scm=1",
+    "fast1": NEW + ":fast-decode=1", "fast2": NEW + ":fast-decode=2", "scm3": NEW.replace("scm=1", "scm=3"),
+    "grain8": NEW + ":film-grain=8", "sharp1": NEW + ":sharpness=1",
+}, q=OAKQ)
+
+
+def fork(name, app, preset, params, q=OAKQ, depth=8, **more):
+    args = ["--preset", str(preset), "--crf", "{q}", "--keyint", "-1", "--input-depth", str(depth), "--progress", "0",
+            "--color-primaries", "1", "--transfer-characteristics", "1", "--matrix-coefficients", "1"]  # as the reference; without it colours are compared wrongly
+    for k, v in (x.split("=") for x in params.split(":")):
+        args += ["--" + k, v]
+    CONFIGS[name] = {"args": args, "q": list(q), "app": app, **more}
+
+
+fork("oak_hdr_plain", "SVT_HDR", 1, NEW)  # the fork with its own defaults
+fork("oak_hdr_quiet", "SVT_HDR", 1, NEW + ":enable-qm=0:sharpness=0:ac-bias=0:noise-norm-strength=0:sharp-tx=0:qp-scale-compress-strength=0:kf-tf-strength=3:tf-strength=3")
