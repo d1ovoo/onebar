@@ -1,6 +1,6 @@
 """Picture bytes and average jump for different limits between keyframes, on whole Oak lessons. Keyframes are placed
 where the picture changes, as onebar does. `python bench/keygap.py [120 60 30]`"""
-import json, sys
+import json, sys, threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
@@ -12,6 +12,7 @@ B.WORK.mkdir(parents=True, exist_ok=True)
 
 FPS = 5
 STORE = B.WORK / "keygap.json"
+STORE_LOCK = threading.Lock()
 have = json.loads(STORE.read_text()) if STORE.exists() else {}
 
 
@@ -29,9 +30,11 @@ def lesson(folder, limits):
         B.ff(["-i", str(ref), "-c:v", "libsvtav1", "-preset", "5", "-crf", "57", "-g", "99999", "-force_key_frames",
               ",".join(f"{k / FPS:.1f}" for k in keys), "-svtav1-params", NEW, "-an", str(out)])
         gaps = [b - a for a, b in zip(keys, keys[1:] + [len(scores)])]
-        have[f"{folder.name} {g}"] = {"kbmin": B.sizes(out) / 1000 / (len(scores) / FPS / 60), "keys": len(keys),
-                                      "worst_jump_s": max(gaps) / FPS, "mean_jump_s": sum(x * x for x in gaps) / 2 / len(scores) / FPS}
-        STORE.write_text(json.dumps(have, indent=1)); out.unlink()
+        with STORE_LOCK:
+            have[f"{folder.name} {g}"] = {"kbmin": B.sizes(out) / 1000 / (len(scores) / FPS / 60), "keys": len(keys),
+                                          "worst_jump_s": max(gaps) / FPS, "mean_jump_s": sum(x * x for x in gaps) / 2 / len(scores) / FPS}
+            STORE.write_text(json.dumps(have, indent=1))
+        out.unlink()
     ref.unlink()
 
 
