@@ -1,3 +1,4 @@
+pub mod colours;
 pub mod convert;
 pub mod detect;
 pub mod keyframes;
