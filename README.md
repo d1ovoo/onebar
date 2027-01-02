@@ -10,8 +10,9 @@ Lesson videos are often too big for students whose internet is slow or paid for 
 videos much smaller and puts them on a very light website, where students can also save them and watch
 without internet. It is free, open source and not for profit.
 
-**Six real lessons shrank from 218 MB to 8.6 MB, about 25 times smaller.** Ten minutes of video need about 2.6 MB, or
-6.3 MB on phones that cannot play the newest video format.
+**In the [six-lesson benchmark](PLAN.md#what-students-download), 32 minutes of openly licensed lessons shrank from
+217.8 MB to 8.56 MB with `small.mp4` (about 25 times smaller).** The fallback `lesson.mp4` files totalled 20.39 MB.
+On this set, ten minutes needed about 2.6 MB in the smaller format or 6.3 MB in the fallback format.
 
 [Website and demo](https://d1ovoo.github.io/onebar/) · [Measurements and decisions](PLAN.md) ·
 [Contributing](CONTRIBUTING.md) · [Who owns what](CONTENT-LICENSING.md)
@@ -29,8 +30,27 @@ onebar is an independent project. It is not run or endorsed by Oak National Acad
 
 - [Rust](https://rustup.rs) 1.89 or newer
 - [FFmpeg](https://ffmpeg.org) with `ffmpeg` and `ffprobe` on PATH, including libx264, libsvtav1, libopus and
-  libwebp (Windows: `winget install Gyan.FFmpeg`, Ubuntu: `sudo apt install ffmpeg`, macOS:
+  libwebp (Windows: `winget install Gyan.FFmpeg`, macOS:
   `brew install ffmpeg-full` and put `$(brew --prefix ffmpeg-full)/bin` first on PATH)
+
+### Ubuntu 22.04 (x86-64)
+
+Ubuntu 22.04's `apt install ffmpeg` does not support `-svtav1-params`. Use the same FFmpeg build as CI instead:
+
+```sh
+sudo apt update
+sudo apt install -y build-essential ca-certificates curl xz-utils
+archive=$(mktemp)
+curl -fL https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz -o "$archive"
+mkdir -p "$HOME/.local/onebar-ffmpeg"
+tar -xJf "$archive" -C "$HOME/.local/onebar-ffmpeg" --strip-components=1
+rm "$archive"
+export PATH="$HOME/.local/onebar-ffmpeg/bin:$PATH"
+```
+
+Keep that `PATH` setting in any shell where you run onebar.
+
+### Build
 
 Build with `cargo build --release`. The program is then `target/release/onebar`.
 
