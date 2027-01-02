@@ -55,21 +55,33 @@ function selectSpeed(buttons, selected) {
   for (const button of buttons) button.setAttribute('aria-pressed', String(button === selected));
 }
 
-const showcaseSpeeds = [...document.querySelectorAll('.stage [data-kbps]')];
-const showcaseTimes = [...document.querySelectorAll('.stage [data-mb]')];
+const showcase = document.querySelector('.stage');
+const showcaseSpeeds = [...showcase.querySelectorAll('[data-kbps]')];
+const showcaseTimes = [...showcase.querySelectorAll('[data-mb]')];
 const showcaseStatus = document.querySelector('#showcase-status');
+const standard = showcase.querySelector('.standard');
+const standardMeter = standard.querySelector('.stage-meter span');
+const standardResult = standard.querySelector('.lesson-result');
 
 for (const button of showcaseSpeeds) {
   button.disabled = false;
   button.addEventListener('click', () => {
     selectSpeed(showcaseSpeeds, button);
+    const kbps = Number(button.dataset.kbps);
     const times = showcaseTimes.map(time => {
-      const seconds = Math.round(Number(time.dataset.mb) * 8000 / Number(button.dataset.kbps));
+      const seconds = Math.round(Number(time.dataset.mb) * 8000 / kbps);
       const minutes = Math.floor(seconds / 60);
       time.textContent = minutes ? `${minutes}m ${seconds % 60}s` : `${seconds}s`;
       return formatTime(seconds * 100);
     });
-    showcaseStatus.textContent = `Estimated full downloads: standard video ${times[0]}; onebar ${times[1]}.`;
+    const transferredMb = Number(showcase.dataset.elapsed) * kbps / 8000;
+    const progress = Math.min(100, transferredMb / Number(showcaseTimes[0].dataset.mb) * 100);
+    const complete = progress === 100;
+    standard.toggleAttribute('data-incomplete', !complete);
+    standardMeter.style.width = `${progress.toFixed(2)}%`;
+    const speed = button.firstElementChild.textContent;
+    standardResult.textContent = complete ? `Loaded on ${speed}` : `Downloading on ${speed} · ${Math.round(progress)}%`;
+    showcaseStatus.textContent = `Estimated full downloads: standard video ${times[0]}; onebar ${times[1]}. Standard video in the illustration: ${standardResult.textContent}.`;
   });
 }
 
@@ -109,13 +121,19 @@ tablist.hidden = false;
 
 const copyStatus = document.querySelector('.copy-status');
 for (const button of document.querySelectorAll('.commands button')) {
+  let reset;
   button.hidden = false;
   button.addEventListener('click', async () => {
     const code = button.previousElementSibling;
     try {
       await navigator.clipboard.writeText(code.textContent);
-      copyStatus.textContent = 'Command copied.';
+      clearTimeout(reset);
+      button.textContent = 'Copied';
+      reset = setTimeout(() => { button.textContent = 'Copy'; }, 1800);
+      copyStatus.textContent = `Copied: ${code.textContent}`;
     } catch {
+      clearTimeout(reset);
+      button.textContent = 'Copy';
       const selection = window.getSelection();
       if (selection) {
         const range = document.createRange();
@@ -130,14 +148,7 @@ for (const button of document.querySelectorAll('.commands button')) {
 
 const motion = matchMedia('(prefers-reduced-motion: no-preference)');
 const hero = document.querySelector('.hero');
-const counterStates = [...document.querySelectorAll('[data-count]')].map(element => ({
-  element, value: Number(element.dataset.count), final: element.textContent,
-  places: (element.dataset.count.split('.')[1] || '').length
-}));
-
-function countUp(state) {
-  if (!motion.matches) return;
-  const start = performance.now();
+function countUp(state, start) {
   function tick(now) {
     const progress = Math.max(0, Math.min(1, (now - start) / 950));
     if (!motion.matches || progress === 1) {
@@ -150,20 +161,34 @@ function countUp(state) {
   requestAnimationFrame(tick);
 }
 
-if ('IntersectionObserver' in window) {
+if ('IntersectionObserver' in window && motion.matches) {
+  const counters = new Map();
   const observer = new IntersectionObserver(entries => {
     for (const entry of entries) {
       if (!entry.isIntersecting) continue;
       if (motion.matches) {
         if (entry.target.hasAttribute('data-reveal')) entry.target.classList.add('revealed');
-        const state = counterStates.find(counter => counter.element === entry.target);
-        if (state) countUp(state);
+        const state = counters.get(entry.target);
+        if (state) countUp(state, entry.time);
       }
       observer.unobserve(entry.target);
     }
   }, {threshold: 0.2});
   document.querySelectorAll('[data-reveal]').forEach(section => observer.observe(section));
-  counterStates.forEach(({element}) => observer.observe(element));
+  for (const element of document.querySelectorAll('[data-count]')) {
+    if (element.getBoundingClientRect().top < window.innerHeight) continue;
+    const places = (element.dataset.count.split('.')[1] || '').length;
+    counters.set(element, { element, value: Number(element.dataset.count), final: element.textContent, places });
+    element.textContent = (0).toFixed(places);
+    observer.observe(element);
+  }
+  motion.addEventListener('change', () => {
+    if (motion.matches) return;
+    for (const [element, state] of counters) {
+      observer.unobserve(element);
+      element.textContent = state.final;
+    }
+  });
 }
 
 let scrollFrame;
